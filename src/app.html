@@ -2834,7 +2834,7 @@ td.sel{cursor:pointer}
         <div class="tools"><button class="btn" id="satXlsx" hidden><svg class="i"><use href="#i-dl"/></svg>Excel</button><button class="btn" id="satHtml" hidden><svg class="i"><use href="#i-print"/></svg>تقرير PDF</button></div>
       </div>
       <div class="sat-stick">
-      <div class="qbar"><svg class="i"><use href="#i-search"/></svg><input id="sQ" type="search" placeholder="ابحث في الكشف: اسم المشروع، رقم العقد، الكود الموحد، المقايسة، الموقع، رقم المستخلص، الملاحظات…" aria-label="بحث في كشف المتابعة" autocomplete="off"><span class="qcnt" id="sQn" hidden></span></div>
+      <div class="qbar"><svg class="i"><use href="#i-search"/></svg><input id="sQ" type="search" placeholder="ابحث في الكشف: اسم المشروع، رقم العقد، الكود الموحد، المقايسة، رقم المستخلص، الملاحظات، أو أي مبلغ…" aria-label="بحث في كشف المتابعة" autocomplete="off"><span class="qcnt" id="sQn" hidden></span></div>
         <div class="qtabs" id="satTabs" role="tablist" aria-label="عرض سريع"></div>
       </div>
       <div class="pres" id="sPresets"></div>
@@ -2914,7 +2914,7 @@ td.sel{cursor:pointer}
         <div class="ptabs" id="invTabs" role="tablist" aria-label="حالة الصرف"></div>
       </section>
       <div class="fbar ifbar">
-        <input id="iSearch" type="search" placeholder="ابحث باسم المشروع أو رقم العقد أو المستخلص…" aria-label="بحث">
+        <input id="iSearch" type="search" placeholder="ابحث باسم المشروع أو رقم العقد أو المستخلص أو المبلغ…" aria-label="بحث">
         <label class="fi"><span>الشركة</span><select id="iCompany"></select></label>
         <label class="fi"><span>الإدارة</span><select id="iDept"></select></label>
         <label class="fi"><span>المكان</span><select id="iStage"></select></label>
@@ -3456,8 +3456,12 @@ const deptOrder = () => [...(state.cfg.depts||[]).map(d=>d.name), "غير محد
 const stageSplit = st => { const m=/^(.+?)\s*\((.+)\)\s*$/.exec(st||""); return m && (state.cfg.stages||[]).includes(m[1].trim()) ? {parent:m[1].trim(), sub:m[2].trim()} : null; };
 const stageParent = st => stageSplit(st)?.parent || "";
 const stageOrder = () => [...(state.cfg.stages||[]), "غير محدد", "—"];
-const qNorm = x => String(x??"").toLowerCase().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[\s\/\\\-_.]+/g," ").trim();
-const invHay = (v,k) => { const p=k.p||{}; return qNorm([p.name,p.shortName,p.contractNo,p.boqNo,p.unifiedCode,p.location,p.dept,p.company,p.insFileNo,v.certNo,v.type,certLabel(v),v.notes,v.stage,k.company,(v.log||[]).map(x=>x.text).join(" ")].join(" ")); };
+const qNorm = x => String(x??"").toLowerCase().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/(\d)[,٬](?=\d)/g,"$1").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[\s\/\\\-_.]+/g," ").trim();
+/* المبالغ اللي ممكن تتدوّر بيها: الإجمالي، قيمة المستخلص، الخامات، بعد خصم الخامات، المتوقع للبنك */
+const invAmts = (v,k) => [["الإجمالي",v.gross],["قيمة المستخلص",k.net],["الخامات",k.mat],["بعد خصم الخامات",k.afterMat],["المتوقع للبنك",v.bankExpected]].filter(([,x])=>has(x)&&num(x));
+const amtStr = x => { const n=num(x), r=[String(Math.round(n)),String(Math.trunc(n))]; if(Math.abs(n-Math.round(n))>0.004) r.push(n.toFixed(2)); return r.join(" "); };
+const amtHit = (v,k,q) => { const ts=q.split(" ").filter(t=>/^\d{3,}$/.test(t)); if(!ts.length) return null; return invAmts(v,k).find(([,x])=>ts.some(t=>qNorm(amtStr(x)).includes(t)))||null; };
+const invHay = (v,k) => { const p=k.p||{}; return qNorm([...invAmts(v,k).map(([,x])=>amtStr(x)),p.name,p.shortName,p.contractNo,p.boqNo,p.unifiedCode,p.location,p.dept,p.company,p.insFileNo,v.certNo,v.type,certLabel(v),v.notes,v.stage,k.company,(v.log||[]).map(x=>x.text).join(" ")].join(" ")); };
 const qMatch = (v,k,q) => { if(!q) return true; const h=invHay(v,k); return q.split(" ").every(t=>h.includes(t)); };
 /* فلاتر متعددة: القيمة «أ||ب» يعني أي واحد منهم */
 const msList = v => v ? String(v).split("||").filter(Boolean) : [];
@@ -3666,7 +3670,7 @@ const ring = (pct, color) => { const r=25, c=2*Math.PI*r, v=Math.max(0,Math.min(
 const dotsHtml = vs => vs.map(v=>{ const w=isWork(v.type); const cls=v.paid==="نعم"?"ok":v.paid==="لا"?"bad":"warn"; return `<i class="${cls} ${w?"":"ret"}" title="${esc(certLabel(v))} — ${v.paid==="نعم"?"تم الصرف":v.paid==="لا"?"لم يُصرف":"الصرف لم يُحدَّث"}"></i>`; }).join("");
 
 function invBase(){
-  const q=$("#iSearch").value.trim().toLowerCase(), co=$("#iCompany").value, de=$("#iDept").value, ty=$("#iType").value, so=$("#iSatOnly").checked, mo=$("#iMpOnly").checked, stf=$("#iStage").value;
+  const q=qNorm($("#iSearch").value), co=$("#iCompany").value, de=$("#iDept").value, ty=$("#iType").value, so=$("#iSatOnly").checked, mo=$("#iMpOnly").checked, stf=$("#iStage").value;
   return state.invoices.filter(v=>{
     const k=calc(v);
     if(co && k.company!==co) return false;
@@ -3675,7 +3679,7 @@ function invBase(){
     if(so && !onSat(v)) return false;
     if(mo && !v.showMp) return false;
     if(stf && k.stage!==stf) return false;
-    if(q && !`${k.p?.name} ${k.p?.shortName} ${k.p?.contractNo} ${k.p?.boqNo} ${k.p?.location} ${v.certNo} ${v.type} ${v.notes}`.toLowerCase().includes(q)) return false;
+    if(q && !qMatch(v,k,q)) return false;
     return true;
   });
 }
@@ -6294,8 +6298,8 @@ function renderCmd(){
   if(!q){ shGet("cmdIn").forEach(h=>res.push({t:"h",id:h,title:h,sub:"بحث سابق"})); }
   state.projects.filter(p=>hit(`${p.name} ${p.shortName} ${p.contractNo} ${p.location} ${p.boqNo} ${p.unifiedCode} ${p.dept} ${p.company} ${p.insFileNo}`)).slice(0,q?6:3)
     .forEach(p=>res.push({t:"p",id:p.id,title:pName(p,true),sub:`مشروع · عقد ${p.contractNo} · ${p.location||""}`}));
-  if(q) state.invoices.filter(v=>{ const p=proj(v.projectId)||{}; return hit(`${p.name} ${p.shortName} ${p.contractNo} ${p.unifiedCode} ${p.boqNo} ${p.location} ${v.certNo} ${v.type} ${certLabel(v)} ${v.stage} ${v.notes} ${(v.log||[]).map(x=>x.text).join(" ")}`); })
-    .sort((a,b)=>num(b.order)-num(a.order)).slice(0,8).forEach(v=>{ const k=calc(v); res.push({t:"v",id:v.id,title:`${certLabel(v)} · ${pName(k.p,true)}`,sub:`مستخلص · ${fmt(k.net)} · ${v.paid==="نعم"?"تم الصرف":"لم يُصرف"}${k.hs&&v.stage?" · "+v.stage:""}`}); });
+  if(q) state.invoices.filter(v=>qMatch(v,calc(v),q))
+    .sort((a,b)=>num(b.order)-num(a.order)).slice(0,8).forEach(v=>{ const k=calc(v), ah=amtHit(v,k,q); res.push({t:"v",id:v.id,title:`${certLabel(v)} · ${pName(k.p,true)}`,sub:`مستخلص · ${ah?`${ah[0]} ${fmt(ah[1])}`:fmt(k.net)} · ${v.paid==="نعم"?"تم الصرف":"لم يُصرف"}${k.hs&&v.stage?" · "+v.stage:""}`}); });
   if(q) state.ins.filter(r=>{ const p=proj(r.projectId)||{}; return hit(`${p.name} ${p.shortName} ${p.contractNo} ${p.insFileNo} ${r.fileNo} ${(r.requests||[]).map(x=>x.no+" "+(x.subject||"")).join(" ")} ${r.status} ${r.statusText} ${r.required} ${r.owner}`); })
     .slice(0,4).forEach(r=>{ const p=proj(r.projectId)||{}; res.push({t:"i",id:r.id,title:`ملف تأمينات · ${pName(p,true)}`,sub:`${r.status||"بدون حالة"}${num(r.amountDue)?" · مطلوب "+fmt(r.amountDue):""}`}); });
   if(state.canWrite){ if(!q||"مستخلص جديد".includes(raw)) res.push({t:"a",id:"newInv",title:"مستخلص جديد",sub:"إضافة"}); if(!q||"مشروع جديد".includes(raw)) res.push({t:"a",id:"newProj",title:"مشروع جديد",sub:"إضافة"}); }
