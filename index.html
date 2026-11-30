@@ -3673,11 +3673,20 @@ const uniq = a => [...new Set(a.filter(Boolean))];
 const coShort = c => { if(!c || c==="غير محدد") return "غير محدد"; const w=c.trim().split(/\s+/); return w[0]==="شركة" ? (w[1]||c) : w.slice(0,2).join(" "); };
 
 /* ---------- الحسابات (نفس معادلات الشيت) ---------- */
+/* ترتيب المستخلص في العقد من رقمه: جاري 1 < جاري 2 < … < ختامي — مش من ترتيب التسجيل.
+   لو الرقم مش مفهوم بنرجع لترتيب التسجيل زي الأول */
+const ORD_W={"اول":1,"الاول":1,"ثاني":2,"الثاني":2,"ثالث":3,"الثالث":3,"رابع":4,"الرابع":4,"خامس":5,"الخامس":5,"سادس":6,"السادس":6,"سابع":7,"السابع":7,"ثامن":8,"الثامن":8,"تاسع":9,"التاسع":9,"عاشر":10,"العاشر":10};
+function certSeq(v){ const c=qNorm(v.certNo||""); if(!c) return null;
+  if(c.includes("ختامي")) return 1e6;
+  const d=c.match(/\d+/); if(d) return +d[0];
+  for(const w of c.split(" ")) if(ORD_W[w]) return ORD_W[w];
+  return null; }
+const seqCmp = (a,b) => { const x=certSeq(a), y=certSeq(b); return (x!=null && y!=null && x!==y) ? x-y : num(a.order)-num(b.order); };
 function prevWork(v){
   let best=null;
   for (const x of state.invoices){
     if (x.projectId!==v.projectId || x.id===v.id || !isWork(x.type) || !has(x.gross)) continue;
-    if (num(x.order) < num(v.order) && (!best || num(x.order) > num(best.order))) best = x;
+    if (seqCmp(x,v) < 0 && (!best || seqCmp(x,best) > 0)) best = x;
   }
   return best;
 }
@@ -4215,7 +4224,7 @@ const rowCols = proj => `<colgroup><col class="c-sel"><col class="c-idx"><col cl
 
 const HEALTH = {late:{t:"متأخر",c:"var(--bad)"}, due:{t:"عليه مستحقات",c:"var(--accent)"}, ok:{t:"منتظم",c:"var(--info)"}, done:{t:"مكتمل",c:"var(--ok)"}, none:{t:"بدون مستخلصات",c:"var(--faint)"}};
 function projStats(p){
-  const vs = state.invoices.filter(v=>v.projectId===p.id).sort((a,b)=>num(a.order)-num(b.order));
+  const vs = state.invoices.filter(v=>v.projectId===p.id).sort(seqCmp);
   const ks = vs.map(v=>[v,calc(v)]);
   const work = ks.filter(([v,k])=>k.work && k.gross!=null);
   const executed = work.length ? Math.max(...work.map(([v,k])=>k.gross)) : 0;
@@ -4981,7 +4990,7 @@ function invDialog(v, projectId){
         { const nt=form.querySelector("#vNotes"); if(nt){ nt.value=t; nt.dispatchEvent(new Event("input",{bubbles:true})); } } form.querySelector("#vLogBox").innerHTML=vLogHtml(); toast("أُضيفت المتابعة واتكتبت في ملاحظات الكشف. اضغط «حفظ المستخلص» لتسجيلها"); };
       const refresh = () => {
         const p = projByNo(val("vContract"));
-        d.projectId = p?.id || ""; d.type = val("vType"); d.gross = nval("vGross");
+        d.projectId = p?.id || ""; d.type = val("vType"); d.gross = nval("vGross"); d.certNo = val("vCert").trim();
         const cardEl = form.querySelector("#vProjCard");
         if(!val("vContract").trim()) cardEl.innerHTML = "";
         else if(!p) cardEl.innerHTML = `<div class="warnline">⚠ رقم العقد غير موجود في المشاريع</div>`;
@@ -4998,7 +5007,7 @@ function invDialog(v, projectId){
         form.querySelector("#vDays").innerHTML = days==null ? `<b>${paid?"تم الصرف":"—"}</b>` : `<b class="num" style="color:${days>num(cfg.lateDays||30)?"var(--bad)":"inherit"}">${days} يوم</b>`;
         form.querySelectorAll("#addMat,[data-quickmat]").forEach(b=>b.disabled = !k.work);
       };
-      ["vContract","vType","vGross","vStageDate","vPaid"].forEach(id=>form.querySelector("#"+id).addEventListener("input",refresh));
+      ["vContract","vCert","vType","vGross","vStageDate","vPaid"].forEach(id=>form.querySelector("#"+id).addEventListener("input",refresh));
       if(v && vDate0 && isFinalInv(v)){ const sh=()=>{ form.querySelector("#vDateRsnF").hidden = val("vDate")===vDate0; }; form.querySelector("#vDate").addEventListener("input",sh); form.querySelector("#vDate").addEventListener("change",sh); }
       form.querySelector("#vStage").addEventListener("change", e => { if(e.target.value!==origStage) form.querySelector("#vStageDate").value = today(); refresh(); });
       form.querySelector("#vIns").addEventListener("change", e => { const on=e.target.value==="تعلية"; form.querySelectorAll(".raisef").forEach(x=>x.hidden=!on); if(on && !val("vRaiseDate")) form.querySelector("#vRaiseDate").value=today(); });
@@ -5086,7 +5095,7 @@ function lockFields(secs){
 function projDialog(p){
   const cfg = state.cfg;
   const d = p ? clone(p) : {order:nextOrder(state.projects), msOpen:true};
-  const vs = p ? state.invoices.filter(v=>v.projectId===p.id).sort((a,b)=>num(a.order)-num(b.order)) : [];
+  const vs = p ? state.invoices.filter(v=>v.projectId===p.id).sort(seqCmp) : [];
   const msOpt = !!(p && vs.length && realId(p.contractNo));
   const msSec = `<section class="sec ms closed" id="msSec"><h3><button type="button" class="ms-tg" id="msTg" aria-expanded="false" aria-controls="msBox">${ico("flag")}<span>مراحل المشروع${msOpt?` <small class="faint">(اختياري — المشروع ليه عقد ومستخلصات)</small>`:""}</span><span class="r faint small" id="msCount" style="font-weight:500"></span><svg class="i ms-ch" aria-hidden="true"><use href="#i-up"/></svg></button></h3><div id="msBox"></div></section>`;
   const msSecT = p ? msSec.replace('class="sec ms closed"','class="sec ms" data-tab="stages"').replace('aria-expanded="false"','aria-expanded="true"') : msSec;
