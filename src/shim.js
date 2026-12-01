@@ -266,8 +266,17 @@
       $("#pwBox").hidden = true; toastSafe("اتغيرت كلمة السر");
     });
     $("#pwCancel").onclick = () => $("#pwBox").hidden = true;
-    const { data } = await sb.auth.getSession();
-    if(data?.session) enter(data.session); else showLogin(online() ? "" : "أول دخول محتاج إنترنت.");
+    // الدخول المحفوظ على الجهاز: لو مفيش نت (أو النت بطيء) والتوكن محتاج يتجدد، نفتح بالبيانات المحفوظة على طول
+    // والتجديد بيحصل لوحده أول ما النت يرجع — مفيش حاجة بتتبعت للسيرفر من غير توكن صالح
+    const stored = (() => { try{ const k = Object.keys(localStorage).find(x => /^sb-.+-auth-token$/.test(x)); const v = k && JSON.parse(localStorage.getItem(k)); return v?.user?.id ? v : null; }catch{ return null; } })();
+    if(stored && !online()){ enter(stored); sb.auth.getSession().catch(() => {}); }
+    else {
+      const r = await Promise.race([sb.auth.getSession().catch(e => ({ error: e })), new Promise(res => setTimeout(() => res({ timeout: true }), 6000))]);
+      if(r?.data?.session) enter(r.data.session);
+      else if(stored && (r?.timeout || !online() || /fetch|network|retryable|timeout/i.test(`${r?.error?.name||""} ${r?.error?.message||""}`))) enter(stored);
+      else showLogin(online() ? "" : "أول دخول محتاج إنترنت.");
+    }
+    window.addEventListener("online", () => { sb.auth.getSession().then(({ data }) => { if(data?.session){ session = data.session; flush(); } }).catch(() => {}); });
   });
   sb.auth.onAuthStateChange((ev, s) => { if(s) session = s; });
 
