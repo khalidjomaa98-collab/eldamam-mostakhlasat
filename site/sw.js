@@ -1,8 +1,8 @@
 /* Service worker: يخلي البرنامج يفتح من غير إنترنت، ويجيب التحديثات لما النت يرجع */
-const VERSION = "45e02753b812";
+const VERSION = "ba4e96cc7b81";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-v1";
-const CORE = ["./", "./index.html", "./supabase.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./favicon.png"];
+const CORE = ["./", "./index.html", "./supabase.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./icon-maskable.png", "./favicon.png"];
 // مكتبات Excel (lib/) كبيرة (~1.8 ميجا): بتتنزل أول مرة تحتاجها بس، وبتفضل محفوظة حتى بعد تحديث البرنامج
 // لو غيّرت نسخة المكتبات في lib/ غيّر الرقم ده عشان تتنزل من جديد
 const LIBCACHE = "lib-v1";
@@ -51,7 +51,10 @@ self.addEventListener("fetch", e => {
   e.respondWith((async () => {
     const r = await caches.open(RUNTIME);
     const hit = await r.match(req); if(hit) return hit;
-    try{ const res = await fetch(req); if(res && (res.ok || res.type === "opaque")) r.put(req, res.clone()); return res; }
+    try{ const res = await fetch(req); if(res && (res.ok || res.type === "opaque")){ try{ await r.put(req, res.clone()); trimRuntime(r); }catch{} } return res; }
     catch{ return Response.error(); }
   })());
 });
+
+// كاش الخطوط والمكتبات الخارجية: بنسيب آخر 80 ملف بس عشان ما يكبرش على الجهاز
+async function trimRuntime(c){ try{ const ks = await c.keys(); for(const k of ks.slice(0, Math.max(0, ks.length - 80))) await c.delete(k); }catch{} }
