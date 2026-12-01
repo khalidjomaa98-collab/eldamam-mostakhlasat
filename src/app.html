@@ -292,7 +292,7 @@ table{border-collapse:collapse;width:100%}
 .bulk .bk-yes{background:#fff;color:var(--side);border-color:#fff}
 .bulk .bk-yes:hover{background:#e8ecf8}
 .bulk .bk-no{background:none}
-.bulk.confirming #bulkInvActs,.bulk.confirming #bulkSep2,.bulk.confirming #bulkMore{display:none}
+.bulk.confirming #bulkInvActs,.bulk.confirming #bulkMpActs,.bulk.confirming #bulkSep2,.bulk.confirming #bulkMore{display:none}
 .pcsel{margin-inline-start:auto;width:30px;height:30px;flex:none;cursor:pointer;border-radius:8px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--line);opacity:0;transition:opacity .15s}
 .pc2:hover .pcsel,.pc2.picked .pcsel,.pcsel:focus-within,.selmode .pcsel{opacity:1}
 .pc2.picked{outline:2px solid var(--accent);outline-offset:1px;background:color-mix(in srgb,var(--accent) 5%,var(--surface))}
@@ -524,9 +524,9 @@ fieldset.bare{border:0;padding:0;margin:0;min-width:0;display:flex;flex-directio
   .bk-g{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding-bottom:2px}
   .bk-g::-webkit-scrollbar{display:none}
   .bulk button,.bk-sel{flex:none;padding:9px 12px}
-  #bulkInvActs{display:grid;grid-template-columns:1fr 1fr;gap:6px;overflow:visible}
+  :is(#bulkInvActs,#bulkMpActs){display:grid;grid-template-columns:1fr 1fr;gap:6px;overflow:visible}
   #bulkInvActs .bk-sel{grid-column:1 / -1}
-  #bulkInvActs button,#bulkInvActs .bk-sel{justify-content:center}
+  :is(#bulkInvActs,#bulkMpActs) button,#bulkInvActs .bk-sel{justify-content:center}
   .bk-sel select{max-width:none;flex:1}
   .bk-g:last-child{display:grid;grid-template-columns:1fr 1.3fr auto;gap:6px;overflow:visible}
   .bk-g:last-child button{justify-content:center}
@@ -3287,6 +3287,11 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
     <button type="button" data-bulk="paid" title="تسجيل صرف المحدد"><svg class="i"><use href="#i-check"/></svg><span>تسجيل صرف</span></button>
     <button type="button" data-bulk="ins" title="تم استخراج شهادة التأمينات"><svg class="i"><use href="#i-shield"/></svg><span>شهادة التأمينات</span></button>
   </div>
+  <div class="bk-g" id="bulkMpActs" hidden>
+    <button type="button" data-bulk="mpPaid" title="تسجيل سداد مبلغ القوة العاملة بتاريخ النهارده"><svg class="i"><use href="#i-check"/></svg><span>سداد القوة العاملة</span></button>
+    <button type="button" data-bulk="mpCert" title="تم استخراج شهادة القوة العاملة"><svg class="i"><use href="#i-shield"/></svg><span>شهادة القوة العاملة</span></button>
+    <button type="button" data-bulk="mpReady" title="جاهز فعليًا للدفع"><svg class="i"><use href="#i-money"/></svg><span>جاهز للدفع</span></button>
+  </div>
   <div class="bk-confirm" id="bkConfirm" hidden><span class="q" id="bkQ"></span><button type="button" class="bk-yes" id="bkYes"><svg class="i"><use href="#i-check"/></svg><span>تأكيد</span></button><button type="button" class="bk-no" id="bkNo"><span>إلغاء</span></button></div>
   <span class="bk-sep" id="bulkSep2"></span>
   <div class="bk-g" id="bulkMore">
@@ -3552,7 +3557,8 @@ function renderBulk(){
   document.body.classList.toggle("selmode", pr>0);
   if(b.hidden) return;
   const projMode = pr>0 && !inv;
-  $("#bulkInvActs").hidden = projMode || !state.canWrite; $("#bulkSep2").hidden = projMode || !state.canWrite;
+  const mpMode = !projMode && state.tab==="mp";
+  $("#bulkInvActs").hidden = projMode || mpMode || !state.canWrite; $("#bulkMpActs").hidden = !mpMode || !state.canWrite; $("#bulkSep2").hidden = projMode || !state.canWrite;
   if(projMode){
     const ps=[...state.psel].map(proj).filter(Boolean), vs=state.invoices.filter(v=>state.psel.has(v.projectId));
     const un=vs.filter(v=>v.paid!=="نعم").reduce((a,v)=>a+num(calc(v).net),0);
@@ -3568,6 +3574,7 @@ function renderBulk(){
     $('[data-bulk="satOff"]').hidden = nSat===0;
     $('[data-bulk="satOff"] span').textContent = "إزالة من كشف المتابعة";
     $('[data-bulk="paid"]').hidden = vs.every(v=>v.paid==="نعم");
+    $('[data-bulk="mpPaid"]').hidden = vs.every(v=>v.mpPaidDate); $('[data-bulk="mpCert"]').hidden = vs.every(v=>v.mpStatus==="تم الاستخراج"); $('[data-bulk="mpReady"]').hidden = vs.every(v=>v.mpPayReady||v.mpPaidDate);
     const onMp = vs.filter(v=>v.showMp).length;
     $('[data-bulk="mpOn"]').hidden = state.tab==="mp" || onMp===vs.length;
     $('[data-bulk="mpOff"]').hidden = onMp===0;
@@ -3606,9 +3613,10 @@ async function runBulk(kind, stage){
     stage: v=>({stage, stageDate:today(), stageLog:[...(v.stageLog||[]),{stage,date:today(),from:v.stage||"",by:myId||"",at:new Date().toISOString()}]}),
     paid: v=>({paid:"نعم", paidDate:v.paidDate||today()}),
     ins: v=>({insStatus:"نعم"}),
+    mpPaid: v=>({mpPaidDate:v.mpPaidDate||today()}), mpCert: v=>({mpStatus:"تم الاستخراج"}), mpReady: v=>({mpPayReady:true}),
     satOn: v=>(v.paid==="نعم" ? {} : {showSat:true}), satOff: v=>({showSat:false}), mpOn: v=>({showMp:true}), mpOff: v=>({showMp:false}),
   }[kind];
-  const label = {stage:`نقل إلى «${stage}»`, paid:"تسجيل صرف", ins:"تم استخراج شهادة التأمينات", satOn:"إضافة لكشف المتابعة", satOff:"إزالة من كشف المتابعة", mpOn:"إضافة لكشف القوة العاملة", mpOff:"إزالة من كشف القوة العاملة"}[kind];
+  const label = {stage:`نقل إلى «${stage}»`, paid:"تسجيل صرف", ins:"تم استخراج شهادة التأمينات", mpPaid:"تسجيل سداد القوة العاملة", mpCert:"تم استخراج شهادة القوة العاملة", mpReady:"جاهز للدفع (قوة عاملة)", satOn:"إضافة لكشف المتابعة", satOff:"إزالة من كشف المتابعة", mpOn:"إضافة لكشف القوة العاملة", mpOff:"إزالة من كشف القوة العاملة"}[kind];
   $("#bulk").querySelectorAll("button,select").forEach(x=>x.disabled=true);
   let ok=0;
   for(const id of ids){ const v=state.invoices.find(x=>x.id===id); if(!v) continue;
@@ -6692,7 +6700,7 @@ document.addEventListener("change", e=>{
 let bkPending=null;
 function askBulk(kind, stage){
   const n=state.sel.size; if(!n) return;
-  const q={stage:`نقل ${n} مستخلص إلى «${stage}»؟`, paid:`تسجيل صرف ${n} مستخلص بتاريخ اليوم؟`, ins:`تسجيل استخراج شهادة التأمينات لـ ${n} مستخلص؟`, satOn:`إضافة ${n} مستخلص لكشف المتابعة؟`, satOff:`إزالة ${n} مستخلص من كشف المتابعة؟`, mpOn:`إضافة ${n} مستخلص لكشف القوة العاملة؟`, mpOff:`إزالة ${n} مستخلص من كشف القوة العاملة؟`}[kind];
+  const q={stage:`نقل ${n} مستخلص إلى «${stage}»؟`, paid:`تسجيل صرف ${n} مستخلص بتاريخ اليوم؟`, ins:`تسجيل استخراج شهادة التأمينات لـ ${n} مستخلص؟`, mpPaid:`تسجيل سداد القوة العاملة لـ ${n} مستخلص بتاريخ اليوم؟`, mpCert:`تسجيل استخراج شهادة القوة العاملة لـ ${n} مستخلص؟`, mpReady:`تعليم ${n} مستخلص «جاهز للدفع» في القوة العاملة؟`, satOn:`إضافة ${n} مستخلص لكشف المتابعة؟`, satOff:`إزالة ${n} مستخلص من كشف المتابعة؟`, mpOn:`إضافة ${n} مستخلص لكشف القوة العاملة؟`, mpOff:`إزالة ${n} مستخلص من كشف القوة العاملة؟`}[kind];
   bkPending={kind, stage}; $("#bkQ").textContent=q;
   $("#bulk").classList.add("confirming"); $("#bkConfirm").hidden=false; $("#bkYes").focus();
 }
