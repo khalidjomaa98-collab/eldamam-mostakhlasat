@@ -2958,6 +2958,10 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
 .tb-me .av{width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-weight:700;font-size:.82rem}
 .tb-mt b{display:block;font-size:.84rem;line-height:1.3}.tb-mt small{display:block;font-size:.7rem;color:var(--muted)}
 .tb-me svg.i{width:14px;height:14px;opacity:.6}
+/* حاسبة القوة العاملة */
+.mp-src{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
+.mp-src .chip{cursor:pointer;border:1px solid var(--line)}.mp-src .chip:hover{border-color:var(--accent);color:var(--accent-strong)}
+#mRelink{color:var(--warn);display:flex;gap:6px;align-items:center}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -3374,6 +3378,7 @@ function prevWork(v){
   }
   return best;
 }
+const calcInv = v => calc(v);
 function calc(v){
   if (v.id && !v._draft && memo.has(v.id)) return memo.get(v.id);
   const p = proj(v.projectId);
@@ -3399,13 +3404,16 @@ function calc(v){
 function mpRow(v){
   const k = calc(v), p = k.p || {};
   const byContract = !!deptCfg(p.dept)?.mp;
-  const base = byContract ? contractVal(p) : (state.cfg.mpBase==="الإجمالي" ? num(v.gross) : num(k.net));
-  const wageOwn = num(p.wageRatio) > 0;
-  const wage = wageOwn ? num(p.wageRatio) : num(state.cfg.defWage);
+  const custom = has(v.mpCalcBase) && num(v.mpCalcBase)>0;
+  const base0 = byContract ? contractVal(p) : (state.cfg.mpBase==="الإجمالي" ? num(v.gross) : num(k.net));
+  const base = custom ? num(v.mpCalcBase)*100/(100+num(v.mpCalcTax||0)) : base0;
+  const wageOwn = has(v.mpCalcWage) || num(p.wageRatio) > 0;
+  const wage = has(v.mpCalcWage) ? num(v.mpCalcWage)/100 : num(p.wageRatio) > 0 ? num(p.wageRatio) : num(state.cfg.defWage);
+  const pct = has(v.mpCalcPct) ? num(v.mpCalcPct)/100 : num(state.cfg.mpPct);
   const prevPaid = byContract ? state.invoices.filter(x=>x.projectId===v.projectId && num(x.order)<num(v.order)).reduce((s,x)=>s+num(x.mpEstimate),0) : 0;
-  const expected = Math.max(0, base*wage*num(state.cfg.mpPct) - prevPaid);
+  const expected = Math.max(0, base*wage*pct - prevPaid);
   const approved = has(v.mpEstimate) ? num(v.mpEstimate) : expected;
-  return {k, p, byContract, base, wage, wageOwn, prevPaid, expected, approved};
+  return {k, p, byContract, base, base0, custom, wage, wageOwn, pct, prevPaid, expected, approved};
 }
 /* جاهز فعليًا للدفع */
 /* «جاهز فعليًا للدفع» بيتعلّم بإيد المستخدم (المبلغ لوحده ممكن يكون تقدير) */
@@ -4593,7 +4601,7 @@ function invDialog(v, projectId){
           ${fld("vMpPaid","تاريخ سداد المبلغ",d.mpPaidDate||"","date")}
           <div class="f wide"><label for="vMpNote">ملاحظات القوة العاملة</label><textarea id="vMpNote" placeholder="مثال: الملف عند المكتب ومنتظر التقدير">${esc(d.mpNote||"")}</textarea></div>
         </div>
-        ${v?(()=>{ const r=mpRow(v); return `<div class="calcs"><div><span>أساس الحساب</span><b class="num">${fmt(r.base)}</b><small>${r.byContract?"إجمالي العقد":"المستخلص"}</small></div><div><span>نسبة الأجور</span><b class="num">${pctTxt(r.wage)}</b>${r.wageOwn?"":"<small>افتراضي</small>"}</div><div><span>مسدد سابقًا</span><b class="num">${r.prevPaid?fmt(r.prevPaid):"—"}</b></div><div class="hl"><span>المتوقع سداده</span><b class="num">${fmt(r.expected)}</b></div><div><span>المعتمد للسداد</span><b class="num">${fmt(r.approved)}</b></div></div><p class="hint">الحسبة على آخر بيانات محفوظة للمستخلص.</p><div class="vf-f"><button type="button" class="btn sm" id="vClaimMp">${ico("print")}نموذج مطالبة القوة العاملة (PDF)</button></div>`; })():`<p class="hint">الحسبة بتظهر بعد حفظ المستخلص.</p>`}
+        ${v?(()=>{ const r=mpRow(v); return `<div class="calcs"><div><span>أساس الحساب</span><b class="num">${fmt(r.base)}</b><small>${r.custom?"من الحاسبة":r.byContract?"إجمالي العقد":"المستخلص"}</small></div><div><span>نسبة الأجور</span><b class="num">${pctTxt(r.wage)}</b>${r.wageOwn?"":"<small>افتراضي</small>"}</div><div><span>مسدد سابقًا</span><b class="num">${r.prevPaid?fmt(r.prevPaid):"—"}</b></div><div class="hl"><span>المتوقع سداده</span><b class="num">${fmt(r.expected)}</b></div><div><span>المعتمد للسداد</span><b class="num">${fmt(r.approved)}</b></div></div><p class="hint">الحسبة على آخر بيانات محفوظة للمستخلص.</p><div class="vf-f"><button type="button" class="btn sm" id="vClaimMp">${ico("print")}نموذج مطالبة القوة العاملة (PDF)</button></div>`; })():`<p class="hint">الحسبة بتظهر بعد حفظ المستخلص.</p>`}
       </section>
       <section class="sec" data-tab="ins"><h3>${ico("shield")}شهادة التأمينات للمستخلص</h3>
         <div class="fields">
@@ -4756,7 +4764,7 @@ function invDialog(v, projectId){
 /* قاعدة موحدة لكل النوافذ: السجل المحفوظ خانات الكتابة فيه مقفولة (قلم ← ✓/✕)، وكل قسم فيه زرار «تعديل الكل» */
 function lockDialogSecs(exclude="#matBox"){
   if(!state.canWrite) return;
-  const secs=[...form.querySelectorAll(".dw-b .sec")].filter(x=>!x.classList.contains("lk") && !x.dataset.lkDone && x.querySelector(".fields .f > :is(input,textarea,.dwrap)") && !x.querySelector(exclude));
+  const secs=[...form.querySelectorAll(".dw-b .sec")].filter(x=>!x.classList.contains("lk") && !x.dataset.lkDone && !x.hasAttribute("data-nolock") && x.querySelector(".fields .f > :is(input,textarea,.dwrap)") && !x.querySelector(exclude));
   secs.forEach(sec=>{ sec.dataset.lkDone="1"; const h=sec.querySelector("h3"); if(!h) return; const r=document.createElement("span"); r.className="r ub"; h.append(r);
     const ub=document.createElement("button"); ub.type="button"; ub.className="btn sm ghost"; ub.dataset.unlockall="1"; ub.innerHTML=`${ico("pen")}تعديل الكل`; r.append(ub); });
   lockFields(secs);
@@ -5216,14 +5224,44 @@ window.addEventListener("resize", ()=>closeStPop());
 function mpDialog(v0){
   const cfg=state.cfg; let pid = v0 ? v0.projectId : "", vid = v0 ? v0.id : "";
   const p0 = proj(pid);
+  const pct0 = has(v0?.mpCalcPct) ? String(v0.mpCalcPct) : String(Math.round(num(cfg.mpPct)*10000)/100);
   openDlg({
     title: v0 ? `القوة العاملة — ${esc(certLabel(v0))}` : "ربط مستخلص بالقوة العاملة",
     sub: v0 ? esc(pName(p0,true)) : "اختر العقد ثم المستخلص المسجل اللي عايز تتابع قوته العاملة",
     body: `<fieldset class="bare" ${state.canWrite?"":"disabled"}>
-      <section class="sec"><h3>${ico("users")}المستخلص</h3><div class="fields">
-        <div class="f"><label for="mContract">رقم العقد</label><input id="mContract" data-cpick="1" value="${esc(p0?.contractNo||"")}" ${v0?"disabled":""} autocomplete="off" placeholder="اكتب أو اختار"></div>
-        <div class="f"><label for="mInv">المستخلص المربوط</label><select id="mInv" ${v0?"disabled":""}></select></div>
-      </div><div id="mCalc"></div></section>
+      <section class="sec" data-nolock><h3>${ico("users")}المستخلص المربوط</h3><div class="fields">
+        <div class="f"><label for="mContract">رقم العقد</label><input id="mContract" data-cpick="1" value="${esc(p0?.contractNo||"")}" autocomplete="off" placeholder="اكتب أو اختار"></div>
+        <div class="f"><label for="mInv">المستخلص المربوط</label><select id="mInv"></select></div>
+      </div>${v0?`<p class="hint" id="mRelink" hidden></p>`:""}<div id="mCalc"></div></section>
+      <section class="sec" data-nolock><h3>${ico("money")}حاسبة القوة العاملة <span class="r faint small" style="font-weight:500">زي حاسبة التأمينات — كل الخانات بتتعدل</span></h3>
+        <div class="icalc">
+          <div class="icalc-h"><span class="sub2" style="margin:0">الوعاء = الأساس × 100 ÷ (100 + الضريبة) · القيمة = الوعاء × نسبة الأجور × نسبة القوة العاملة</span></div>
+          <div class="mp-src" id="mSrc"></div>
+          <div class="icalc-g">
+            <div class="f"><label for="mcBase">أساس الحساب</label><input id="mcBase" inputmode="decimal" dir="ltr" class="num" style="text-align:right" autocomplete="off" placeholder="0"></div>
+            <span class="icalc-op">÷</span>
+            <div class="f"><label for="mcTax">الضريبة</label><div class="icalc-pct"><input id="mcTax" inputmode="decimal" dir="ltr" class="num" autocomplete="off" value="${esc(has(v0?.mpCalcTax)?String(v0.mpCalcTax):"0")}"><span>%</span></div></div>
+            <span class="icalc-op">=</span>
+            <div class="f"><label>الوعاء</label><div class="icalc-fix num" id="mcPool">—</div></div>
+          </div>
+          <div class="icalc-g" style="margin-top:8px">
+            <div class="f"><label>الوعاء</label><div class="icalc-fix num" id="mcPool2">—</div></div>
+            <span class="icalc-op">×</span>
+            <div class="f"><label for="mcWage">نسبة الأجور</label><div class="icalc-pct"><input id="mcWage" inputmode="decimal" dir="ltr" class="num" autocomplete="off" placeholder="مثال 12"><span>%</span></div></div>
+            <span class="icalc-op">×</span>
+            <div class="f"><label for="mcPct">نسبة القوة العاملة</label><div class="icalc-pct"><input id="mcPct" inputmode="decimal" dir="ltr" class="num" autocomplete="off" value="${esc(pct0)}"><span>%</span></div></div>
+            <span class="icalc-op">=</span>
+            <div class="f"><label>القيمة</label><div class="icalc-fix num" id="mcVal">—</div></div>
+          </div>
+          <div class="icalc-g" style="margin-top:8px">
+            <div class="f"><label>القيمة</label><div class="icalc-fix num" id="mcVal2">—</div></div>
+            <span class="icalc-op">−</span>
+            <div class="f"><label>مسدد سابقًا على العقد</label><div class="icalc-fix num" id="mcPrev">—</div></div>
+            <span class="icalc-op">=</span>
+            <div class="f"><label>المطلوب سداده</label><div class="icalc-res num" id="mcRes">—</div></div>
+          </div>
+          <div class="icalc-f"><span class="sub2" id="mcHint" style="margin:0"></span><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm ghost" id="mcReset">${ico("undo")}رجّع الحسبة الأصلية</button><button type="button" class="btn sm" id="mcUse">${ico("check")}استخدمها كتقدير مكتب القوة العاملة</button></span></div>
+        </div></section>
       <section class="sec"><h3>${ico("shield")}الشهادة والسداد</h3><div class="fields">
         <div class="f"><label for="mStatus">شهادة القوة العاملة</label><select id="mStatus">${opts(["تم الاستخراج","لم يتم الاستخراج","لا حاجة"], v0?.mpStatus||"لم يتم الاستخراج", "لم يُحدَّث")}</select></div>
         ${fld("mEst","تقدير مكتب القوة العاملة (فعلي)",v0?.mpEstimate??"","number")}
@@ -5235,16 +5273,47 @@ function mpDialog(v0){
     foot: state.canWrite ? `<button class="btn primary" type="submit">${ico("check")}حفظ</button><button class="btn ghost" type="button" data-cancel>إلغاء</button>${v0?`<span style="flex:1"></span><button class="btn" type="button" id="mOpen">${ico("doc")}فتح المستخلص</button><button class="btn danger" type="button" id="mRemove">إزالة من القوة العاملة</button>`:""}` : "",
     onMount: () => {
       if(v0) queueMicrotask(()=>lockDialogSecs());
+      const bI=form.querySelector("#mcBase"), tI=form.querySelector("#mcTax"), wI=form.querySelector("#mcWage"), pI=form.querySelector("#mcPct");
+      let calcTouched = has(v0?.mpCalcBase) && num(v0.mpCalcBase)>0, lastVid=null;
+      const curInv = () => state.invoices.find(x=>x.id===vid);
+      const defaults = v => { const r=mpRow({...v, mpCalcBase:"", mpCalcTax:"", mpCalcWage:"", mpCalcPct:""}); return r; };
+      const fillCalc = (force) => { const v=curInv(); if(!v){ bI.value=""; wI.value=""; calc(); return; }
+        if(force || !calcTouched){ const r=defaults(v); bI.value=fmt(r.base0); tI.value="0"; wI.value=String(Math.round(r.wage*10000)/100); pI.value=String(Math.round(num(cfg.mpPct)*10000)/100); }
+        else { bI.value=fmt(v.mpCalcBase); tI.value=String(v.mpCalcTax??0); wI.value=has(v.mpCalcWage)?String(v.mpCalcWage):String(Math.round(defaults(v).wage*10000)/100); pI.value=has(v.mpCalcPct)?String(v.mpCalcPct):pct0; }
+        calc(); };
+      const srcBtns = () => { const v=curInv(); if(!v){ form.querySelector("#mSrc").innerHTML=""; return; } const k=calc0(v), p=proj(v.projectId)||{};
+        const opt=[["إجمالي العقد",contractVal(p)],["صافي المستخلص",k.net],["الإجمالي التراكمي",k.work?v.gross:null],["بعد خصم الخامات",k.mat?k.afterMat:null]].filter(([,x])=>x!=null&&num(x)>0);
+        form.querySelector("#mSrc").innerHTML = `<span class="faint small">خد الأساس من:</span>${opt.map(([l,x])=>`<button type="button" class="chip c-mute" data-mcsrc="${num(x)}">${l} <b class="num">${fmt(x)}</b></button>`).join("")}`; };
+      const calc0 = v => calcInv(v);
+      function calc(){ const b=cNum(bI.value), t=cNum(tI.value)||0, w=cNum(wI.value), q=cNum(pI.value), v=curInv();
+        const pool = b!=="" ? Math.round(b*100/(100+t)*100)/100 : null; const ok = pool!=null && w!=="" && q!=="";
+        const val = ok ? Math.round(pool*w/100*q/100*100)/100 : null;
+        const prev = v ? mpRow(v).prevPaid : 0, res = val!=null ? Math.max(0, Math.round((val-prev)*100)/100) : null;
+        form.querySelector("#mcPool").textContent=form.querySelector("#mcPool2").textContent = pool!=null?fmt(pool):"—";
+        form.querySelector("#mcVal").textContent=form.querySelector("#mcVal2").textContent = val!=null?fmt(val):"—";
+        form.querySelector("#mcPrev").textContent = prev?fmt(prev):"—"; form.querySelector("#mcRes").textContent = res!=null?fmt(res):"—";
+        form.querySelector("#mcUse").disabled = res==null || !state.canWrite;
+        form.querySelector("#mcHint").textContent = !v ? "اختار المستخلص الأول" : calcTouched ? "الحسبة دي هتتحفظ على المستخلص وتظهر في كشف القوة العاملة" : "الحسبة الافتراضية — عدّل أي خانة لو محتاج";
+        return res; }
+      const touch = () => { calcTouched=true; calc(); };
+      [bI,tI,wI,pI].forEach(x=>x.addEventListener("input",touch));
+      bI.addEventListener("blur",()=>{ const x=cNum(bI.value); if(x!=="") bI.value=fmt(x); });
+      form.querySelector("#mSrc").addEventListener("click", e=>{ const b=e.target.closest("[data-mcsrc]"); if(!b) return; bI.value=fmt(+b.dataset.mcsrc); touch(); });
+      form.querySelector("#mcReset").onclick=()=>{ calcTouched=false; fillCalc(true); toast("رجعت الحسبة الافتراضية"); };
+      form.querySelector("#mcUse").onclick=()=>{ const r0=calc(); if(r0==null) return; const e=form.querySelector("#mEst"); const f=e.closest(".f"); if(f?._lkUnlock) f._lkUnlock(); e.value=String(r0); e.dispatchEvent(new Event("input",{bubbles:true})); toast(`اتكتب ${fmt(r0)} في «تقدير مكتب القوة العاملة»`); };
       const refresh = () => {
-        if(!v0){ const p=projByNo(val("mContract")); pid=p?.id||"";
-          const list = p ? state.invoices.filter(v=>v.projectId===p.id).sort((a,b)=>num(b.order)-num(a.order)) : [];
-          const sel=form.querySelector("#mInv"), cur=sel.value;
-          sel.innerHTML = `<option value="">${p?(list.length?"اختر المستخلص":"لا توجد مستخلصات على العقد ده"):"اختر رقم العقد أولًا"}</option>` + list.map(v=>`<option value="${esc(v.id)}" ${v.showMp?"disabled":""}>${esc(certLabel(v))} · ${fmt(calc(v).net)}${v.showMp?" (مربوط بالفعل)":""}</option>`).join("");
-          sel.value = list.some(v=>v.id===cur&&!v.showMp) ? cur : ""; sel.disabled=!p||!list.length; vid=sel.value; }
-        const v = state.invoices.find(x=>x.id===vid);
-        form.querySelector("#mCalc").innerHTML = v ? (()=>{ const r=mpRow(v); return `<div class="calcs"><div><span>أساس الحساب</span><b class="num">${fmt(r.base)}</b><small>${r.byContract?"إجمالي العقد":"المستخلص"}</small></div><div><span>نسبة الأجور</span><b class="num">${pctTxt(r.wage)}</b>${r.wageOwn?"":"<small>افتراضي</small>"}</div><div><span>مسدد سابقًا</span><b class="num">${r.prevPaid?fmt(r.prevPaid):"—"}</b></div><div class="hl"><span>المتوقع سداده</span><b class="num">${fmt(r.expected)}</b></div></div>`; })() : "";
+        const p=projByNo(val("mContract")); pid=p?.id||"";
+        const list = p ? state.invoices.filter(v=>v.projectId===p.id).sort(seqCmp) : [];
+        const sel=form.querySelector("#mInv"), cur=sel.value||vid;
+        sel.innerHTML = `<option value="">${p?(list.length?"اختر المستخلص":"لا توجد مستخلصات على العقد ده"):"اختر رقم العقد أولًا"}</option>` + list.map(v=>{ const taken=v.showMp && v.id!==v0?.id; return `<option value="${esc(v.id)}" ${taken?"disabled":""}>${esc(certLabel(v))} · ${fmt(calcInv(v).net)}${taken?" (مربوط بالفعل)":v.id===v0?.id?" (المربوط دلوقتي)":""}</option>`; }).join("");
+        sel.value = list.some(v=>v.id===cur && (!v.showMp || v.id===v0?.id)) ? cur : ""; sel.disabled=!p||!list.length; vid=sel.value;
+        const rl=form.querySelector("#mRelink"); if(rl){ const nv=curInv(); rl.hidden = !nv || nv.id===v0.id; if(nv && nv.id!==v0.id) rl.innerHTML=`${ico("warn")} هتنقل متابعة القوة العاملة من <b>${esc(certLabel(v0))}</b> لـ <b>${esc(certLabel(nv))}</b> لما تحفظ.`; }
+        const v = curInv();
+        form.querySelector("#mCalc").innerHTML = v ? (()=>{ const r=mpRow(v); return `<div class="calcs"><div><span>أساس الحساب</span><b class="num">${fmt(r.base)}</b><small>${r.custom?"من الحاسبة":r.byContract?"إجمالي العقد":"المستخلص"}</small></div><div><span>نسبة الأجور</span><b class="num">${pctTxt(r.wage)}</b>${r.wageOwn?"":"<small>افتراضي</small>"}</div><div><span>مسدد سابقًا</span><b class="num">${r.prevPaid?fmt(r.prevPaid):"—"}</b></div><div class="hl"><span>المتوقع سداده (المحفوظ)</span><b class="num">${fmt(r.expected)}</b></div></div>`; })() : "";
+        if(vid!==lastVid){ lastVid=vid; if(v0 && vid===v0.id) fillCalc(false); else { calcTouched=false; fillCalc(true); } }
+        srcBtns();
       };
-      if(!v0){ form.querySelector("#mContract").addEventListener("input", refresh); form.querySelector("#mInv").addEventListener("change", e=>{ vid=e.target.value; refresh(); }); }
+      form.querySelector("#mContract").addEventListener("input", refresh); form.querySelector("#mInv").addEventListener("change", e=>{ vid=e.target.value; refresh(); });
       form.querySelector("#mOpen")?.addEventListener("click", ()=>invDialog(v0));
       const rm=form.querySelector("#mRemove"); if(rm) rm.onclick=()=>confirmBtn(rm,"اضغط مرة أخرى للتأكيد",async()=>{ if(await save(db.collection("invoices").doc(v0.id), {...stripId(v0), showMp:false, updatedAt:new Date().toISOString(), updatedBy:myId||""})){ dlg.close(); toast("أُزيل من كشف القوة العاملة"); logAct(`أزال ${certLabel(v0)} · ${pName(proj(v0.projectId),true)} من كشف القوة العاملة`, v0.id, v0.projectId); } });
       refresh();
@@ -5253,9 +5322,20 @@ function mpDialog(v0){
       const v = state.invoices.find(x=>x.id===vid);
       if(!v){ toast(val("mContract").trim()?"اختر المستخلص":"اكتب رقم العقد واختر المستخلص"); return; }
       const paidD=val("mPaid"); if(paidD && paidD>today()){ toast("تاريخ السداد في المستقبل"); return; }
-      const data={...stripId(v), showMp:true, mpStatus:val("mStatus"), mpEstimate:nval("mEst"), mpPayReady:form.querySelector("#mPayReady").checked, mpPaidDate:paidD, mpNote:val("mNote").trim(), updatedAt:new Date().toISOString(), updatedBy:myId||""};
+      const b=cNum(val("mcBase")), t=cNum(val("mcTax")), w=cNum(val("mcWage")), q=cNum(val("mcPct"));
+      const r0=mpRow({...v, mpCalcBase:"", mpCalcTax:"", mpCalcWage:"", mpCalcPct:""});
+      const isDefault = b!=="" && Math.abs(b-r0.base0)<0.5 && !(t>0) && w!=="" && Math.abs(w/100-r0.wage)<1e-6 && q!=="" && Math.abs(q/100-num(cfg.mpPct))<1e-6;
+      const calcF = (b==="" || isDefault) ? {mpCalcBase:"", mpCalcTax:"", mpCalcWage:"", mpCalcPct:""} : {mpCalcBase:b, mpCalcTax:t===""?0:t, mpCalcWage:w===""?"":w, mpCalcPct:q===""?"":q};
+      const mp={showMp:true, mpStatus:val("mStatus"), mpEstimate:nval("mEst"), mpPayReady:form.querySelector("#mPayReady").checked, mpPaidDate:paidD, mpNote:val("mNote").trim(), ...calcF};
+      const relink = v0 && v.id!==v0.id;
+      if(relink){
+        if(!await save(db.collection("invoices").doc(v.id), {...stripId(v), ...mp, updatedAt:new Date().toISOString(), updatedBy:myId||""})) return;
+        await save(db.collection("invoices").doc(v0.id), {...stripId(v0), showMp:false, updatedAt:new Date().toISOString(), updatedBy:myId||""});
+        dlg.close(); toast(`اتنقلت القوة العاملة لـ ${certLabel(v)}`);
+        logAct(`نقل متابعة القوة العاملة من ${certLabel(v0)} إلى ${certLabel(v)} · ${pName(proj(v.projectId),true)}`, v.id, v.projectId); return; }
+      const data={...stripId(v), ...mp, updatedAt:new Date().toISOString(), updatedBy:myId||""};
       if(await save(db.collection("invoices").doc(v.id), data)){ dlg.close(); toast(v0?"تم الحفظ":"تم ربط المستخلص بالقوة العاملة");
-        logAct(`${v0?"عدّل القوة العاملة لـ":"ربط بالقوة العاملة:"} ${certLabel(v)} · ${pName(proj(v.projectId),true)}${data.mpStatus?` — ${data.mpStatus}`:""}`, v.id, v.projectId); }
+        logAct(`${v0?"عدّل القوة العاملة لـ":"ربط بالقوة العاملة:"} ${certLabel(v)} · ${pName(proj(v.projectId),true)}${data.mpStatus?` — ${data.mpStatus}`:""}${calcF.mpCalcBase!==""?` — حسبة: أساس ${fmt(calcF.mpCalcBase)}، ضريبة ${calcF.mpCalcTax}%، أجور ${calcF.mpCalcWage}%، نسبة ${calcF.mpCalcPct}%`:""}`, v.id, v.projectId); }
     }
   });
 }
@@ -7318,7 +7398,7 @@ document.addEventListener("click", async e=>{ const b=e.target.closest("[data-pj
 /* ===== حسابي + الاختصارات + الجديد في البرنامج ===== */
 const APP_VER="2026.12.01";
 const CHANGELOG=[
-  ["2026.12.01","بطاقات وصور للواتساب",["تقرير كشف المتابعة (PDF) اتعمل من جديد: صفحة ملخص في الأول، أرقام كل كشف، التوزيع على الشركات، جدول أنضف بالأيام في المكان والمراحل كنقط، ترقيم صفحات، وخانات توقيع.","سجل المستخلصات بقى فيه عرض «بطاقات» جنب الجدول، وكل بطاقة عليها زرار «صورة» بيطلع صورة نضيفة للمستخلص تبعتها على الواتساب.","حدد كذا مستخلص ← «إرسال وطباعة» ← «صورة للواتساب (بطاقات)» = صورة واحدة فيها كلهم.","بطاقات المشاريع اتجددت: شريط فلوس العقد (اتصرف · لم يُصرف · المتبقي) وزرار «صورة» للمشروع ومستخلصاته.","نافذة المشروع أولها «الملخص المالي»: قيمة العقد، المنفذ، اللي اتصرف واللي لسه، المتبقي، الخامات، تطور التنفيذ مستخلص بمستخلص، والشهادات."]],
+  ["2026.12.01","بطاقات وصور للواتساب",["القوة العاملة: تقدر تغيّر المستخلص المربوط، وفيه حاسبة زي التأمينات (الأساس · الضريبة · نسبة الأجور · نسبة القوة العاملة − المسدد سابقًا) وكل خاناتها بتتعدل وبتتحفظ على المستخلص.","تقرير كشف المتابعة (PDF) اتعمل من جديد: صفحة ملخص في الأول، أرقام كل كشف، التوزيع على الشركات، جدول أنضف بالأيام في المكان والمراحل كنقط، ترقيم صفحات، وخانات توقيع.","سجل المستخلصات بقى فيه عرض «بطاقات» جنب الجدول، وكل بطاقة عليها زرار «صورة» بيطلع صورة نضيفة للمستخلص تبعتها على الواتساب.","حدد كذا مستخلص ← «إرسال وطباعة» ← «صورة للواتساب (بطاقات)» = صورة واحدة فيها كلهم.","بطاقات المشاريع اتجددت: شريط فلوس العقد (اتصرف · لم يُصرف · المتبقي) وزرار «صورة» للمشروع ومستخلصاته.","نافذة المشروع أولها «الملخص المالي»: قيمة العقد، المنفذ، اللي اتصرف واللي لسه، المتبقي، الخامات، تطور التنفيذ مستخلص بمستخلص، والشهادات."]],
   ["2026.11.30","لينك لكل حاجة وإشعارات",["كل مستخلص ومشروع وملف تأمينات بقى ليه لينك — زرار «نسخ الرابط» فوق النافذة، وتقدر تبعته لزميلك يفتحه على طول.","زرار الرجوع في المتصفح أو الموبايل بيقفل النافذة، وبيرجعك للصفحة اللي كنت فيها.","مسار فوق عنوان النافذة (الصفحة ‹ المشروع ‹ المستخلص) — اضغط اسم المشروع يفتحه.","جرس الإشعارات: اللي عمله زمايلك آخر أسبوعين + التنبيهات المهمة، والجديد عليه نقطة.","نافذة المشروع بقت تابات: المستخلصات · المراحل · المتابعة والسجل · الختامي · البيانات، ومعاها سجل كل التعديلات على المشروع.","قايمة «حسابي» من اسمك تحت، واختصارات الكيبورد (اضغط ؟).","3 ثيمات جديدة من «المظهر»: رسمي · عصري · داكن احترافي."]],
   ["","البحث بالمبالغ",["تدوّر بالمتوقع للبنك أو بعد خصم الخامات أو قيمة المستخلص — بالفواصل أو من غيرها أو بالأرقام العربي."]],
   ["","تحليل الخامات",["حساب الخامات لكل بند من جدول المعدلات، واستيراد البنود من Excel أو لصقها.","أي نوع بند جديد بيتضاف لجدول المعدلات لوحده وتكتب معدلاته من نفس البند."]],
