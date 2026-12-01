@@ -63,7 +63,7 @@
   class DocRef {
     constructor(c, id){ this.collection = c; this.id = id; }
     async set(data){ if(profile && !["admin","editor"].includes(profile.role)){ const e = new Error("no"); e.code = "invalid_argument"; throw e; } await writeLocal(this.collection, this.id, "set", data); }
-    async delete(){ await writeLocal(this.collection, this.id, "delete", null); }
+    async delete(){ if(profile && !["admin","editor"].includes(profile.role)){ const e = new Error("no"); e.code = "invalid_argument"; throw e; } await writeLocal(this.collection, this.id, "delete", null); }
     peek(){ const v = view(K(this.collection, this.id)); return v == null ? null : JSON.parse(JSON.stringify(v)); }
     onSnapshot(cb){ const id = this.id; return live(this.collection, {}, s => { const d = s.docs.find(x => x.id === id); cb(d ? { id, exists: true, data: d.data } : { id, exists: false, data: () => undefined }); }); }
   }
@@ -150,7 +150,9 @@
       }
       await pull();
       lastErr = "";
-      if(conflictsNote.length){ toastSafe(`اتدمجت تعديلاتك مع تعديلات حد تاني على ${conflictsNote.length} مستند — راجع الخانات اللي اتعدلت من الطرفين`); conflictsNote = []; }
+      if(conflictsNote.length){ const list = conflictsNote; conflictsNote = [];
+        let shown = false; try{ shown = typeof window.onSyncConflicts === "function" && window.onSyncConflicts(list) === true; }catch{}
+        if(!shown) toastSafe(`اتدمجت تعديلاتك مع تعديلات حد تاني على ${list.length} مستند — راجع الخانات اللي اتعدلت من الطرفين`); }
     }catch(e){ lastErr = online() ? "تعذرت المزامنة، هتتعاد تلقائياً" : ""; }
     finally{ syncing = false; updateSyncUi(); }
   }
@@ -163,7 +165,8 @@
       const row = applyServerRow(r); if(row){ await idbWrite("server", st => st.put(row)); touch(row.collection); }
     }).subscribe();
   }
-  window.addEventListener("online", () => { updateSyncUi(); scheduleFlush(200); });
+  /* لما النت يرجع: الجلسة بتتجدد الأول وبعدين المزامنة (شوف online تحت) — ودي احتياطي لو التجديد اتأخر */
+  window.addEventListener("online", () => { updateSyncUi(); scheduleFlush(4000); });
   window.addEventListener("offline", updateSyncUi);
   document.addEventListener("visibilitychange", () => { if(!document.hidden) scheduleFlush(200); });
   setInterval(() => { if(online() && session) flush(); }, 60000);
@@ -209,7 +212,7 @@
     if(lastSync && ![...server.values()].length) lastSync = "";
     loadedLocal = true;
     new Set([...server.values(), ...pending.values()].map(x => x.collection)).forEach(touch);
-    ["projects","invoices","insurance","activity","config"].forEach(touch);
+    new Set(["projects","invoices","insurance","activity","config",...subs.keys()]).forEach(touch);
   }
   function showLogin(msg){ document.body.classList.add("auth-out"); $("#login").hidden = false; const e = $("#lgErr"); e.textContent = msg || ""; e.hidden = !msg; setTimeout(() => $("#lgEmail")?.focus(), 50); }
   async function enter(s){
@@ -276,7 +279,7 @@
       else if(stored && (r?.timeout || !online() || /fetch|network|retryable|timeout/i.test(`${r?.error?.name||""} ${r?.error?.message||""}`))) enter(stored);
       else showLogin(online() ? "" : "أول دخول محتاج إنترنت.");
     }
-    window.addEventListener("online", () => { sb.auth.getSession().then(({ data }) => { if(data?.session){ session = data.session; flush(); } }).catch(() => {}); });
+    window.addEventListener("online", () => { sb.auth.getSession().then(({ data }) => { if(data?.session){ session = data.session; if(uid) subscribeRealtime(); scheduleFlush(0); } }).catch(() => {}); });
   });
   sb.auth.onAuthStateChange((ev, s) => { if(s) session = s; });
 
@@ -285,7 +288,6 @@
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => { window.__swReg = reg; const chk = () => reg.update().catch(() => {}); setInterval(chk, 30 * 60 * 1000); document.addEventListener("visibilitychange", () => { if(!document.hidden) chk(); }); if(reg.waiting && navigator.serviceWorker.controller){ const b = document.getElementById("updBar"); if(b) b.hidden = false; }
       reg.addEventListener("updatefound", () => { const w = reg.installing; w && w.addEventListener("statechange", () => {
         if(w.state === "installed" && navigator.serviceWorker.controller){ const b = document.getElementById("updBar"); if(b) b.hidden = false; } }); });
-      setInterval(() => reg.update().catch(() => {}), 30 * 60000);
     }).catch(() => {});
   }
   let reloading = false;

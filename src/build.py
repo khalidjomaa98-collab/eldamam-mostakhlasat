@@ -66,8 +66,8 @@ splash = f'''<div class="splash" id="splash" aria-hidden="true">
   var t0=Date.now(), el=document.getElementById("splash"), done=false;
   function hide(){{ if(done||!el) return; done=true; el.classList.add("out"); setTimeout(function(){{ el.remove(); }},700); }}
   function ready(){{ var lg=document.getElementById("login"); if(lg && !lg.hidden) return true;
-    if(document.body.classList.contains("auth-out")) return false; var c=document.getElementById("cInv"); return !!(c && c.textContent && c.textContent!=="0"); }}
-  var iv=setInterval(function(){{ if(Date.now()-t0>1300 && ready()){{ clearInterval(iv); hide(); }} if(Date.now()-t0>9000){{ clearInterval(iv); hide(); }} }},80);
+    if(document.body.classList.contains("auth-out")) return false; var c=document.getElementById("cInv"), st=document.getElementById("status"); return !!((c && c.textContent && c.textContent!=="0") || (st && st.hidden)); }}
+  var iv=setInterval(function(){{ if(Date.now()-t0>500 && ready()){{ clearInterval(iv); hide(); }} if(Date.now()-t0>9000){{ clearInterval(iv); hide(); }} }},80);
 }})();
 </script>'''
 splash_css = '''<style>
