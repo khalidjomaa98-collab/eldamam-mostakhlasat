@@ -51,7 +51,7 @@ self.addEventListener("fetch", e => {
   e.respondWith((async () => {
     const r = await caches.open(RUNTIME);
     const hit = await r.match(req); if(hit) return hit;
-    try{ const res = await fetch(req); if(res && (res.ok || res.type === "opaque")){ await r.put(req, res.clone()); trimRuntime(r); } return res; }
+    try{ const res = await fetch(req); if(res && (res.ok || res.type === "opaque")){ try{ await r.put(req, res.clone()); trimRuntime(r); }catch{} } return res; }
     catch{ return Response.error(); }
   })());
 });

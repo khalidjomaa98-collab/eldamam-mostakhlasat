@@ -3410,7 +3410,8 @@ function calc(v){
   if (v.id && !v._draft) memo.set(v.id, res);
   return res;
 }
-function mpRow(v){
+function mpRow(v){ return mpRowD(v, 0); }
+function mpRowD(v, depth){
   const k = calc(v), p = k.p || {};
   const byContract = !!deptCfg(p.dept)?.mp;
   const custom = has(v.mpCalcBase) && num(v.mpCalcBase)>0;
@@ -3420,14 +3421,15 @@ function mpRow(v){
   const wage = has(v.mpCalcWage) ? num(v.mpCalcWage)/100 : num(p.wageRatio) > 0 ? num(p.wageRatio) : num(state.cfg.defWage);
   const pct = has(v.mpCalcPct) ? num(v.mpCalcPct)/100 : num(state.cfg.mpPct);
   const ded = custom && has(v.mpCalcDed) ? v.mpCalcDed===true : byContract;
-  const prevPaid = ded ? mpPrevClosed(v) : 0;
+  const prevPaid = ded ? mpPrevClosed(v, depth) : 0;
   const expected = Math.max(0, base*wage*pct - prevPaid);
   const approved = has(v.mpEstimate) ? num(v.mpEstimate) : expected;
   return {k, p, byContract, base, base0, custom, ded, wage, wageOwn, pct, prevPaid, expected, approved};
 }
 /* المسدد سابقًا على العقد: المستخلصات اللي قبله برقم المستخلص (مش بترتيب التسجيل)،
    واللي اتسددت فعلًا (تاريخ سداد) أو اتقفلت بشهادة «تم الاستخراج» بس */
-function mpPrevClosed(v){ return state.invoices.filter(x=>x.id!==v.id && x.projectId===v.projectId && seqCmp(x,v)<0 && (x.mpPaidDate || x.mpStatus==="تم الاستخراج")).reduce((s,x)=>s+num(x.mpEstimate),0); }
+/* المبلغ = المعتمد للسداد بتاعه (تقدير المكتب، ولو مش متسجل فالمتوقع اللي كان ظاهر في الكشف). واللي اتشال من الكشف أو اتنقلت متابعته لمستخلص تاني (showMp=false) مش بيتحسب، عشان الدفعة ما تتخصمش مرتين */
+function mpPrevClosed(v, depth=0){ if(depth>60) return 0; return state.invoices.filter(x=>x.id!==v.id && x.showMp && x.projectId===v.projectId && seqCmp(x,v)<0 && (x.mpPaidDate || x.mpStatus==="تم الاستخراج")).reduce((s,x)=>s+(has(x.mpEstimate) ? num(x.mpEstimate) : mpRowD(x, depth+1).approved),0); }
 /* جاهز فعليًا للدفع */
 /* «جاهز فعليًا للدفع» بيتعلّم بإيد المستخدم (المبلغ لوحده ممكن يكون تقدير) */
 const mpReady = v => v.mpPayReady===true && !v.mpPaidDate && v.mpStatus!=="تم الاستخراج";
@@ -3693,6 +3695,7 @@ const TOAST_ERR=/^(تعذر|اكتب|اختر|اختار|حدد|لازم|لا ت
 let undoCap=null, undoNext=null;
 function toast(msg, o={}){ const t=$("#toast"), err=o.err ?? TOAST_ERR.test(msg);
   const un = !err && undoNext && Date.now()-undoNext.at<4000 ? undoNext.list : null; if(!err) undoNext=null;
+  if(un) un.forEach(x=>{ if(!("after" in x)) x.after = x.ref.peek ? x.ref.peek() : undefined; });
   if(!err && !un) toast._last={msg, at:Date.now()};
   t.classList.toggle("err", err);
   t.innerHTML=`${ico(err?"warn":"check")}<span></span>${un?`<button type="button" class="t-undo">${ico("undo")}تراجع</button>`:""}`; t.querySelector("span").textContent=msg;
@@ -3703,9 +3706,20 @@ function undoAdd(cap, ref){ if(!cap || ref.collection==="activity") return; cons
   const prev = ref.peek ? ref.peek() : undefined; if(prev===undefined){ cap.bad=true; return; } cap.list.push({k, ref, prev}); }
 async function delRef(ref){ const cap={list:[]}; undoAdd(cap, ref); await ref.delete(); if(!cap.bad && cap.list.length) undoNext={list:cap.list, at:Date.now()}; }
 async function doUndo(list){
-  try{ for(const x of list.slice().reverse()){ if(x.prev===null) await x.ref.delete(); else await x.ref.set(x.prev); } }
+  /* بنرجّع بس الخانات اللي العملية دي غيّرتها — ولو حد تاني عدّل خانة بعدها، تعديله بيفضل */
+  const S=JSON.stringify, kept=[];
+  try{ for(const x of list.slice().reverse()){
+    const cur = x.ref.peek ? x.ref.peek() : undefined, after = x.after;
+    if(after===undefined || cur===undefined){ if(x.prev===null) await x.ref.delete(); else await x.ref.set(x.prev); continue; }
+    if(x.prev===null){ if(cur && S(stripId(cur))===S(stripId(after||{}))) await x.ref.delete(); else if(cur) kept.push(x); continue; }
+    if(cur===null || after===null){ await x.ref.set(x.prev); continue; }
+    const prev=stripId(x.prev), aft=stripId(after), out=stripId(cur); let other=false;
+    for(const k of new Set([...Object.keys(prev),...Object.keys(aft)])){ if(/^updated(At|By)$/.test(k) || S(prev[k])===S(aft[k])) continue;
+      if(S(out[k])===S(aft[k])){ if(k in prev) out[k]=prev[k]; else delete out[k]; } else other=true; }
+    if(other) kept.push(x);
+    await x.ref.set({...out, updatedAt:new Date().toISOString(), updatedBy:myId||""}); } }
   catch{ toast("تعذر التراجع. تحقق من الاتصال وأعد المحاولة."); return; }
-  toast("اترجعت البيانات زي ما كانت قبل آخر حفظ", {err:false});
+  toast(kept.length ? "اترجعت البيانات — والخانات اللي حد عدّلها بعدك فضلت بتعديله" : "اترجعت البيانات زي ما كانت قبل آخر حفظ", {err:false});
   const inv=list.find(x=>x.ref.collection==="invoices"), pr=list.find(x=>x.ref.collection==="projects");
   logAct("تراجع عن آخر تعديل (رجّع البيانات زي ما كانت)", inv?.ref.id||"", (inv?.prev||{}).projectId||pr?.ref.id||"");
 }
@@ -4139,15 +4153,19 @@ function renderMp(){
   const mpAll = mpAll0.filter(v=> state.mpView==="arch" ? mpArch(v) : !mpArch(v));
   $("#mpView").innerHTML=`<button type="button" data-v="" aria-pressed="${state.mpView!=="arch"}">الجارية <b class="num">${mpAll0.length-nArch}</b></button><button type="button" data-v="arch" aria-pressed="${state.mpView==="arch"}">${ico("box")}الأرشيف <b class="num">${nArch}</b></button>`;
   { const h=document.querySelector("#v-mp .panel .hd h2"); if(h) h.textContent = state.mpView==="arch" ? "أرشيف القوة العاملة (اتسدد وطلعت الشهادة)" : "كشف القوة العاملة"; }
-  const nReady = mpAll.filter(mpReady).length, readyAmt = mpAll.filter(mpReady).reduce((a,v)=>a+mpRow(v).approved,0);
-  { const ps=mpAll0.map(v=>proj(v.projectId)).filter(Boolean); fillSel("#mpCo", uniq(ps.map(p=>p.company)), "الكل", coShort); fillSel("#mpDept", uniq(ps.map(p=>p.dept)), "الكل");
-    [["#mpCo",uniq(ps.map(p=>p.company))],["#mpDept",uniq(ps.map(p=>p.dept))]].forEach(([id,l])=>{ const e=$(id); e.closest(".fi").hidden = l.length<2 && !e.value; }); }
+  { const cos=uniq(mpAll0.map(v=>calc(v).company)), des=uniq(mpAll0.map(v=>proj(v.projectId)?.dept)); fillSel("#mpCo", cos, "الكل", coShort); fillSel("#mpDept", des, "الكل");
+    [["#mpCo",cos],["#mpDept",des]].forEach(([id,l])=>{ const e=$(id); e.closest(".fi").hidden = l.length<2 && !e.value; }); }
   const mq = qNorm($("#mpSearch")?.value||""), mst = $("#mpStatusF")?.value||"", mco=$("#mpCo")?.value||"", mde=$("#mpDept")?.value||"", mso=$("#mpSort")?.value||"";
-  const mpList = (state.mpReadyOnly ? mpAll.filter(mpReady) : mpAll).filter(v=>{
+  /* الفلاتر الأول، وبعدين «الجاهز للدفع» — عشان العدد و«تحديد الجاهز» يمشوا على اللي ظاهر بس */
+  const mpBase = mpAll.filter(v=>{
     if(mst && (mst==="-" ? !!v.mpStatus : (v.mpStatus||"")!==mst)) return false;
-    if(mco || mde){ const p=proj(v.projectId)||{}; if(mco && p.company!==mco) return false; if(mde && p.dept!==mde) return false; }
+    if(mco && calc(v).company!==mco) return false;
+    if(mde && (proj(v.projectId)||{}).dept!==mde) return false;
     if(mq){ const p=proj(v.projectId)||{}; if(!qNorm(`${p.name||""} ${p.shortName||""} ${p.contractNo||""} ${certLabel(v)} ${v.mpNote||""}`).includes(mq)) return false; }
     return true; });
+  const readyL = mpBase.filter(mpReady), nReady = readyL.length, readyAmt = readyL.reduce((a,v)=>a+mpRow(v).approved,0);
+  state.mpReadyShown = readyL.map(v=>v.id);
+  const mpList = state.mpReadyOnly ? readyL.slice() : mpBase;
   if(mso==="amt") mpList.sort((a,b)=>mpRow(b).approved-mpRow(a).approved);
   else if(mso==="proj") mpList.sort((a,b)=>pName(proj(a.projectId)||{},true).localeCompare(pName(proj(b.projectId)||{},true),"ar") || seqCmp(a,b));
   else if(mso==="ready") mpList.sort((a,b)=>(mpReady(b)?1:0)-(mpReady(a)?1:0));
@@ -4691,7 +4709,7 @@ function invDialog(v, projectId){
       const data = {...stripId(d)}; delete data._draft;
       Object.assign(data, {projectId:p.id, certNo:val("vCert").trim(), type:val("vType")||"مستخلص أعمال", gross:nval("vGross"), date:val("vDate"),
         bankExpected:nval("vBank"), paid:val("vPaid"), paidDate:val("vPaidDate"), insStatus:val("vIns"), insPaid:nval("vInsPaid"), insRaise: val("vIns")==="تعلية" ? nval("vRaise") : (d.insRaise??""), insRaiseDate: val("vIns")==="تعلية" ? (val("vRaiseDate")||today()) : (d.insRaiseDate||""),
-        mpStatus:val("vMp"), mpEstimate:nval("vMpEst"), readyPay:val("vReady"), readyPayDate: val("vReady")==="نعم" ? (val("vReadyDate")||today()) : "", stage:val("vStage"), stageDate:val("vStageDate"), notes:val("vNotes"), docLink:val("vLink").trim(), company:val("vCompany"),
+        mpStatus:val("vMp"), mpEstimate:nval("vMpEst"), readyPay:val("vReady"), readyPayDate: val("vReady")==="نعم" ? (val("vReadyDate")||today()) : "", stage:val("vStage"), stageDate:val("vStageDate"), notes:val("vNotes"), ...(val("vLink").trim()!==(d.docLink||"") ? {docLink:val("vLink").trim()} : {}), company:val("vCompany"),
         showSat:form.querySelector("#vSat").checked, showMp:form.querySelector("#vShowMp").checked,
         mpPayReady:form.querySelector("#vMpReady").checked, mpPaidDate:val("vMpPaid"), mpNote:val("vMpNote").trim(), updatedAt:new Date().toISOString()});
       if(data.mpPaidDate && data.mpPaidDate>today()){ toast("تاريخ سداد القوة العاملة في المستقبل"); form._showTab?.("mp"); form.querySelector("#vMpPaid").focus(); return; }
@@ -6692,7 +6710,7 @@ $("#dqList").addEventListener("click", e=>{ const h=e.target.closest("[data-dqk]
   const s2=e.target.closest("[data-dqsel]"); if(s2){ const sec=s2.closest(".dq-c"); state.psel.clear(); sec.querySelectorAll("input[data-sel]").forEach(c=>{ c.checked=true; c.closest("tr")?.classList.add("picked"); state.sel.add(c.dataset.sel); }); renderBulk(); } });
 document.addEventListener("click", e=>{
   if(e.target.closest("[data-mpready]")){ state.mpReadyOnly=!state.mpReadyOnly; renderMp(); return; }
-  if(e.target.closest("[data-mpselready]")){ state.psel.clear(); state.invoices.filter(v=>v.showMp && mpReady(v)).forEach(v=>state.sel.add(v.id)); renderMp(); renderBulk(); return; }
+  if(e.target.closest("[data-mpselready]")){ state.psel.clear(); (state.mpReadyShown||[]).forEach(id=>state.sel.add(id)); renderMp(); renderBulk(); return; }
   if(e.target.closest("[data-insready]")){ state.insReadyOnly=!state.insReadyOnly; renderIns(); return; }
   if(e.target.closest("[data-inselready]")){ state.ins.filter(insReadyPay).forEach(r=>state.isel.add(r.id)); renderIns(); return; }
   if(e.target.closest("[data-inselclr]")){ state.isel.clear(); renderIns(); return; }

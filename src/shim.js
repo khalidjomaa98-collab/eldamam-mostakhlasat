@@ -95,11 +95,14 @@
     }
     return out;
   }
-  function applyServerRow(r){
+  /* نقطة بداية الجلب (lastSync) بتتقدم من pull() بس — مش من نتيجة رفع تعديلك ولا من التحديث اللحظي،
+     عشان ما نفوّتش تعديلات الزملاء اللي حصلت وقت الانقطاع */
+  function applyServerRow(r, fromPull){
     const k = K(r.collection, r.id), cur = server.get(k);
+    if(fromPull && r.updated_at && r.updated_at > lastSync) lastSync = r.updated_at;
     if(cur && cur.version > r.version) return false;
     const row = { k, collection: r.collection, id: r.id, data: r.data, version: r.version, updated_at: r.updated_at, deleted: !!r.deleted };
-    server.set(k, row); if(r.updated_at && r.updated_at > lastSync) lastSync = r.updated_at;
+    server.set(k, row);
     return row;
   }
   async function pull(){
@@ -111,7 +114,7 @@
       const { data, error } = await q; if(error) throw error;
       rows.push(...data); if(data.length < step) break; from += step;
     }
-    const changed = []; rows.forEach(r => { const row = applyServerRow(r); if(row) changed.push(row); });
+    const changed = []; rows.forEach(r => { const row = applyServerRow(r, true); if(row) changed.push(row); });
     if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); new Set(changed.map(x => x.collection)).forEach(touch); }
     await idbMetaSet("lastSync:" + uid, lastSync);
   }
