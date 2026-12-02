@@ -164,6 +164,8 @@
   - خانة `docLink` في نافذة المستخلص (تاب البيانات): لينك http بيتفتح، ومسار شبكة بيتنسخ.
   - shim: لما النت يرجع `getSession` الأول وبعدين `subscribeRealtime()` + flush؛ `loadLocal` بيعمل touch لكل الكولكشنز المشتركة؛ `DocRef.delete` بيفحص الصلاحية زي `set`؛ اتشال `setInterval` المكرر؛ التعارضات بتروح لـ `window.onSyncConflicts` (اسم المستخلص والخانات بالعربي، من غير updatedAt/By) وبتتسجل في سجل النشاط.
   - sw: `icon-maskable.png` في CORE، وكاش RUNTIME بيتقص لآخر 80 ملف. build: الشاشة الافتتاحية بتختفي بعد 0.5 ث لو `#status` اتخفى حتى لو مفيش مستخلصات. نص `#gate` القديم بتاع claude.ai اتغير.
+- **قالب التقارير الموحد** `rptDoc({title,eyebrow,sub,kpis,blocks,table,legend,land,file})` + `rptK/rptM/rptBars/rptFilt` (نفس ستايل `buildSatPdf`). `exportInsHtml` و`exportCoHtml` و`exportMpHtml` مبنيين عليه (A4 عرضي، توقيعات، ترقيم صفحات). التأمينات: «مطلوب دفعه» من غير حالات «تم الدفع». ما بعد الختامي: الألوان من `s.wg.tone/s.fi.tone`، وشريط الشركات بيظهر لو أكتر من شركة.
+- **زرار «تم استخراج الشهادة»** في كشف القوة العاملة (`data-mpcert` → `mpCertDone`): بيظهر للي ليه `mpPaidDate` والشهادة مش «تم الاستخراج»/«لا حاجة»؛ بيحفظ `mpStatus:"تم الاستخراج"` فيروح للأرشيف، ومعاه «تراجع».
 - **مراجعة كودكس (اتنفذ):**
   - «تحديد الجاهز» وعدد الجاهز بيمشوا على اللي ظاهر بعد الفلاتر (`state.mpReadyShown`)؛ فلتر الشركة بقى بشركة المستخلص `calc(v).company` زي الجدول والطباعة.
   - `mpPrevClosed`: بيعدّ بس `showMp` (المتابعة اللي اتنقلت أو اتشالت ما تتخصمش مرتين)، والمبلغ `mpEstimate` ولو فاضي المعتمد/المتوقع (`mpRowD` بعمق محدود).

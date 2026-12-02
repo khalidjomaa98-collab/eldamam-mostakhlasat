@@ -98,6 +98,8 @@ svg.i{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-widt
 .fbar input[type=search]{min-width:260px;align-self:stretch}
 .fbar select.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-strong);font-weight:600}
 .fbar .sp{flex:1}
+.mp-cert{margin-top:6px;color:var(--ok,#0a7a45);border-color:color-mix(in srgb,var(--ok,#0a7a45) 40%,var(--line));background:color-mix(in srgb,var(--ok,#0a7a45) 8%,var(--surface));white-space:nowrap}
+.mp-cert:hover{background:color-mix(in srgb,var(--ok,#0a7a45) 16%,var(--surface))}
 @media (min-width:641px){#v-mp .fbar select{max-width:136px}#v-mp .fbar input[type=search]{min-width:170px;flex:1 1 170px}}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--sunk)}
 .seg button{border:0;background:none;padding:6px 12px;cursor:pointer;font-size:.82rem;color:var(--muted);font-weight:600}
@@ -4183,7 +4185,7 @@ function renderMp(){
     <div class="kpi"><span class="lbl">${ico("gear")}نسبة القوة العاملة</span><span class="val num">${pctTxt(num(state.cfg.mpPct))}</span><span class="sub">من الأجور · أساس الحساب: ${esc(state.cfg.mpBase||"الصافي")}</span></div>`;
   if(!mpList.length){ $("#mpTable").innerHTML=`<tbody><tr><td><div class="empty">لا توجد مستخلصات مربوطة بالقوة العاملة. اضغط «ربط مستخلص بالقوة العاملة».</div></td></tr></tbody>`; return; }
   $("#mpTable").innerHTML = `<thead><tr>${state.canWrite?selHead:"<th></th>"}<th>المشروع</th><th>المستخلص</th><th>الموقف</th><th>طريقة الحساب</th><th class="n">أساس الحساب</th><th class="n">نسبة الأجور</th><th class="n">مسدد سابقًا</th><th class="n">المتوقع</th><th class="n">تقدير المكتب</th><th class="n">المعتمد للسداد</th></tr></thead><tbody>${
-    rows.map((r,i)=>{ const v=mpList[i], k=r.k, rd=mpReady(v); return `<tr class="cor ${rd?"ready":""} ${state.sel.has(v.id)?"picked":""}" style="--cc:${coVar(k.company)};cursor:pointer" data-mp="${esc(v.id)}">${state.canWrite?selCell(v.id):"<td></td>"}<td class="pn">${rd?readyChip():""}${esc(pName(k.p,true))}<div class="sub2">${coTag(k.company)}${realId(k.p?.contractNo)?` · عقد <span class="code">${esc(k.p.contractNo)}</span>`:""}</div></td><td><span class="certp ${k.work?"":"ret"}">${esc(certLabel(v))}</span><div class="sub2 num">${fmt(k.net)}</div></td><td>${mpChip(v)}${v.mpPaidDate?`<div class="sub2">سُدد <span class="dte">${dmy(v.mpPaidDate)}</span></div>`:""}${v.mpNote?`<div class="nt2" title="${esc(v.mpNote)}">${ico("msg")}<span>${esc(v.mpNote)}</span></div>`:""}</td>
+    rows.map((r,i)=>{ const v=mpList[i], k=r.k, rd=mpReady(v); return `<tr class="cor ${rd?"ready":""} ${state.sel.has(v.id)?"picked":""}" style="--cc:${coVar(k.company)};cursor:pointer" data-mp="${esc(v.id)}">${state.canWrite?selCell(v.id):"<td></td>"}<td class="pn">${rd?readyChip():""}${esc(pName(k.p,true))}<div class="sub2">${coTag(k.company)}${realId(k.p?.contractNo)?` · عقد <span class="code">${esc(k.p.contractNo)}</span>`:""}</div></td><td><span class="certp ${k.work?"":"ret"}">${esc(certLabel(v))}</span><div class="sub2 num">${fmt(k.net)}</div></td><td>${mpChip(v)}${v.mpPaidDate?`<div class="sub2">سُدد <span class="dte">${dmy(v.mpPaidDate)}</span></div>`:""}${v.mpPaidDate&&v.mpStatus!=="تم الاستخراج"&&v.mpStatus!=="لا حاجة"&&state.canWrite?`<button type="button" class="btn sm mp-cert" data-mpcert="${esc(v.id)}" title="سجّل إن الشهادة طلعت — والمستخلص يروح للأرشيف">${ico("check")}تم استخراج الشهادة</button>`:""}${v.mpNote?`<div class="nt2" title="${esc(v.mpNote)}">${ico("msg")}<span>${esc(v.mpNote)}</span></div>`:""}</td>
     <td class="small">${r.custom?"من الحاسبة":r.byContract?"إجمالي العقد":"كل مستخلص"}</td><td class="n">${money(r.base)}</td>
     <td class="n"><span class="num">${pctTxt(r.wage)}</span>${r.wageOwn?"":` <span class="chip c-warn">افتراضي</span>`}</td>
     <td class="n">${r.prevPaid?money(r.prevPaid):"<span class='faint'>—</span>"}</td><td class="n">${money(r.expected)}</td><td class="n">${has(v.mpEstimate)?money(v.mpEstimate):"<span class='faint'>—</span>"}</td><td class="n"><b>${money(r.approved)}</b>${state.mpView==="arch"&&state.canWrite?`<div><button type="button" class="btn sm ghost unarch" data-unarch-mp="${esc(v.id)}">${ico("undo")}رجوع للجارية</button></div>`:""}</td></tr>`; }).join("")
@@ -6518,23 +6520,78 @@ async function exportCoXlsx(){
   const wb=newWb(X); X.utils.book_append_sheet(wb, sheetOf(X,aoa,[5,40,16,18,22,12,13,13,14,18,20,13,14,14,12,16,13,14,13,13,24,20,14,14,16]), "مستحقات ما بعد الختامي");
   await offer(`كشف مستحقات ما بعد الختامي ${today()}.xlsx`, new Uint8Array(X.write(wb,{bookType:"xlsx",type:"array"})));
 }
+/* ===== قالب التقارير الموحد (نفس شكل تقرير الكشف): لوجو، أرقام فوق، جدول، ترقيم صفحات، توقيعات ===== */
+function rptDoc({title, eyebrow, sub, kpis="", blocks="", table, legend="", land=false, file}){
+  const cfg=state.cfg, company=(cfg.title||"").replace(/^كشف متابعة المستخلصات الجارية\s*[–-]?\s*/,"")||"شركة الدمام", D=dmy(today()).replace(/‏/g,"");
+  const html=`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(title)} – ${today()}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"><style>
+@page{size:A4 ${land?"landscape":"portrait"};margin:12mm 10mm 15mm;
+  @bottom-left{content:"صفحة " counter(page) " من " counter(pages);font:9px "IBM Plex Sans Arabic",Tahoma,sans-serif;color:#8a94a6}
+  @bottom-right{content:"${esc(company)} · ${esc(title)} · ${D}";font:9px "IBM Plex Sans Arabic",Tahoma,sans-serif;color:#8a94a6}}
+*{box-sizing:border-box}body{font-family:"IBM Plex Sans Arabic",Tahoma,Arial,sans-serif;color:#1b2230;margin:0;font-size:10.5px;-webkit-print-color-adjust:exact;print-color-adjust:exact;background:#eef1f5}
+bdi{unicode-bidi:isolate;font-variant-numeric:tabular-nums}.m{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.bar{position:sticky;top:0;background:#0b1550;color:#fff;padding:10px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;z-index:2;font-size:13px}
+.bar button{font:inherit;font-weight:700;background:#fff;color:#0b1550;border:0;border-radius:8px;padding:8px 18px;cursor:pointer}
+.wrap{max-width:${land?1240:900}px;margin:16px auto;padding:0 12px}
+.sh{background:#fff;padding:22px 24px;margin-bottom:18px;border-radius:6px;box-shadow:0 2px 10px rgba(16,24,40,.08)}
+.hd{display:flex;align-items:center;gap:14px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid #e3e6eb;position:relative}
+.hd::after{content:"";position:absolute;bottom:-1px;right:0;width:90px;height:3px;background:#0b1550;border-radius:2px}
+.hd img{height:50px}.hd .ey{font-size:10px;color:#667085;font-weight:600}.hd h1{font-size:22px;margin:2px 0;color:#0b1550;font-weight:700}.hd .sub{color:#667085;font-size:10.5px}
+.kpis{display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:8px;margin-bottom:14px}
+.k{border:1px solid #e3e6eb;border-radius:8px;padding:9px 12px;border-top:3px solid #c9d0db}.k>span{display:block;font-size:9.5px;color:#667085}.k b{display:block;font-size:17px;margin-top:3px;color:#1b2230}.k b small{font-size:10px;color:#667085;font-weight:500}.k>small{display:block;font-size:9px;color:#667085;margin-top:2px}
+.k.lead{border-top-color:#0b1550;background:#f5f7fb}.k.lead b{font-size:19px;color:#0b1550}.k.bad{border-top-color:#c0392b}.k.bad b{color:#c0392b}.k.ok{border-top-color:#1f7a4d}.k.ok b{color:#1f7a4d}.k.warn{border-top-color:#b7791f}.k.warn b{color:#b7791f}
+.blk{margin-bottom:14px;break-inside:avoid}.blk h3{font-size:12px;margin:0 0 8px;color:#0b1550}.blk h3 small{font-weight:400;color:#667085;font-size:9.5px}
+.bars{display:flex;flex-direction:column;gap:7px}.br{display:grid;grid-template-columns:170px 1fr 70px 130px;gap:10px;align-items:center;font-size:10.5px}.bt{height:9px;background:#eef0f3;border-radius:5px;overflow:hidden}.bt i{display:block;height:100%;border-radius:5px;background:#0b1550}.br b{text-align:left}.br small{color:#667085}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+thead th{background:#0b1550;color:#fff;font-weight:600;padding:7px 6px;font-size:10px;text-align:right}thead th:first-child{border-radius:0 6px 0 0}thead th:last-child{border-radius:6px 0 0 0}thead th.n{text-align:left}
+td{padding:7px 6px;vertical-align:top;border-bottom:1px solid #e9ecf1;line-height:1.5;overflow-wrap:anywhere}
+tbody tr:nth-child(even) td{background:#fafbfc}
+td.c{text-align:center;color:#98a2b3;font-size:9.5px}td.n{text-align:left}td.n b{font-size:11.5px}
+td.pj b{display:block;font-size:11px}.mt{font-size:9px;color:#8a94a6;margin-top:2px}.mt b{color:#475467;font-weight:600}
+.pill{display:inline-block;font-weight:700;font-size:9.5px;border-radius:4px;padding:1px 7px;background:#eef0f3;color:#475467}.pill.bad{background:#fdecea;color:#b42318}.pill.ok{background:#e7f5ee;color:#1f7a4d}.pill.warn{background:#fff4e5;color:#b54708}.pill.info{background:#eaf1ff;color:#1d4e89}
+.late{color:#c0392b;font-weight:700}.okc{color:#1f7a4d;font-weight:700}
+tfoot td{background:#0b1550;color:#fff;font-weight:700;font-size:11.5px;padding:8px 6px}tfoot td.n{font-size:13px}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:8.5px;color:#8a94a6}
+.signs{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:22px;break-inside:avoid}.signs div{text-align:center;font-size:11px;color:#344054}.signs span{font-weight:700;color:#0b1550}.signs i{display:block;height:42px;border-bottom:1px solid #98a2b3;margin:6px 10px}.signs small{color:#98a2b3;font-size:9px}
+thead{display:table-header-group}tr{break-inside:avoid}.kpis,.hd{break-inside:avoid}
+@media print{body{background:#fff}.bar{display:none}.wrap{padding:0;max-width:none;margin:0}.sh{box-shadow:none;padding:0;margin:0;border-radius:0}}
+</style></head><body><div class="bar"><span>${esc(title)}</span><button onclick="print()">طباعة / حفظ PDF</button></div><div class="wrap"><section class="sh">
+<header class="hd"><img src="${LOGO_NAVY}" alt=""><div><div class="ey">${esc(company)}${eyebrow?` · ${esc(eyebrow)}`:""}</div><h1>${esc(title)}</h1><div class="sub">موقف يوم <bdi>${D}</bdi>${sub?` · ${esc(sub)}`:""}</div></div></header>
+${kpis?`<div class="kpis">${kpis}</div>`:""}${blocks}${table}${legend?`<div class="lg">${legend}</div>`:""}
+<div class="signs"><div><span>إعداد</span><i></i><small>الاسم / التوقيع</small></div><div><span>مراجعة</span><i></i><small>الاسم / التوقيع</small></div><div><span>اعتماد</span><i></i><small>الاسم / التوقيع</small></div></div>
+</section></div><script>window.addEventListener("load",()=>setTimeout(()=>print(),700));<\/script></body></html>`;
+  offer(`${file||title} ${today()}.html`, html);
+}
+const rptK = (lab, val, sm, cls="") => `<div class="k ${cls}"><span>${lab}</span><b>${val}</b>${sm?`<small>${sm}</small>`:""}</div>`;
+const rptM = x => `<span class="m">${fmt(x)}</span>`;
+const rptBars = (title, hint, items, color) => { const T=Math.max(1,...items.map(x=>x.v)); return items.length?`<div class="blk"><h3>${title}${hint?` <small>${hint}</small>`:""}</h3><div class="bars">${items.map(x=>`<div class="br"><span>${esc(x.l)}</span><span class="bt"><i style="width:${(x.v/T*100).toFixed(1)}%;background:${x.c||color||"#0b1550"}"></i></span><b>${x.n??""}</b><small>${x.s||""}</small></div>`).join("")}</div></div>`:""; };
+const rptFilt = list => list.map(([sel,l])=>{ const e=$(sel); return e&&e.value?`${l}: ${e.selectedOptions?.[0]?.textContent||e.value}`:""; }).filter(Boolean);
 function exportCoHtml(){
   memo.clear();
-  const rows=coFiltered(), d=x=>x?dmy(x):"—", n=x=>x?fmt(x):"—";
-  const tot=rows.reduce((a,s)=>a+s.remaining,0);
-  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف مستحقات الشركة بعد الختامي</title><style>
-@page{size:A4 landscape;margin:10mm}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:11px;color:#111;margin:0;padding:10px}
-h1{font-size:18px;margin:0}.sub{color:#444}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #777;padding:5px 6px;text-align:right;vertical-align:top}
-th{background:#dde3f2}td.n{direction:ltr;text-align:left;white-space:nowrap}.c{text-align:center}small{color:#555}tfoot td{font-weight:700;background:#f1f3f8}@media screen{body{max-width:1300px;margin:auto}}</style></head><body>
-<div style="display:flex;gap:14px;align-items:center"><img src="${LOGO_NAVY}" alt="" style="height:56px"><div><h1>كشف مستحقات الشركة بعد الختامي</h1><div class="sub">رد ضمان الأعمال ورد التأمين النهائي · تحديث بتاريخ ${dmy(today())} · ${rows.length} مشروع · إجمالي المتبقي ${fmt(tot)} ${esc(state.cfg.currency||"")}</div></div></div>
-<table><thead><tr><th>م</th><th>المشروع</th><th>الختامي والتسليم</th><th>رد ضمان الأعمال</th><th>رد التأمين النهائي</th><th>المتبقي للشركة</th></tr></thead><tbody>
-${rows.map((s,i)=>`<tr><td class="c">${i+1}</td><td><b>${esc(pName(s.p,false))}</b><br><small>عقد ${esc(s.p.contractNo||"—")} · ${esc(s.p.company||"")} · ${esc(s.p.dept||"")}</small></td>
-<td>${esc(certLabel(s.fin))} — ${s.finPaid?"اتصرف":"لم يُصرف"} ${d(s.finPaidDate)}<br><small>التسليم الابتدائي: ${d(s.handover)}</small></td>
-<td><b>${esc(s.wg.status)}</b><br><small>القيمة ${n(s.wg.amount)} · المحصل ${n(s.wg.collected)} · صُرف ${d(s.wg.paidDate)}</small></td>
-<td><b>${esc(s.fi.status)}</b><br><small>${s.fi.kind==="lg"?`خطاب ضمان ${esc(s.fi.lgNo)}${s.fi.lgExpiry?` ينتهي ${d(s.fi.lgExpiry)}`:""} · `:"نقدي · "}مرور السنة ${d(s.due)} · الإتاحة ${d(s.avail)} · القيمة ${n(s.fi.amount)} · المحصل ${n(s.fi.collected)}</small></td>
-<td class="n">${s.closed?"مغلق":fmt(s.remaining)}</td></tr>`).join("")}
-</tbody><tfoot><tr><td colspan="5">الإجمالي</td><td class="n">${fmt(tot)}</td></tr></tfoot></table><p style="color:#666">للطباعة أو الحفظ PDF: افتح الملف في المتصفح واضغط Ctrl+P.</p></body></html>`;
-  offer(`كشف مستحقات ما بعد الختامي ${today()}.html`, html);
+  const rows=coFiltered(), cur=esc(state.cfg.currency||"ج.م"), d=x=>x?`<bdi>${dmy(x).replace(/‏/g,"")}</bdi>`:"—", T=today();
+  const open=rows.filter(s=>!s.closed), tot=open.reduce((a,s)=>a+num(s.remaining),0);
+  const wgR=open.reduce((a,s)=>a+num(s.wg.remaining),0), fiR=open.reduce((a,s)=>a+num(s.fi.remaining),0);
+  const availNow=open.filter(s=>s.avail && s.avail<=T && num(s.fi.remaining)>0);
+  const lgSoon=open.filter(s=>s.fi.kind==="lg" && s.fi.lgExpiry && dayDiff(T,s.fi.lgExpiry)<=60);
+  const fl=rptFilt([["#coCatF","الفئة"],["#coCompany","الشركة"],["#coDept","الإدارة"]]); if($("#coSearch").value.trim()) fl.push(`بحث: «${$("#coSearch").value.trim()}»`);
+  const kpis = rptK("إجمالي المتبقي للشركة", rptM(tot), `${cur} · ${open.length} مشروع مفتوح`, "lead")
+    + rptK("متبقي ضمان الأعمال", rptM(wgR), cur)
+    + rptK("متبقي التأمين النهائي", rptM(fiR), cur)
+    + rptK("متاح للتحصيل دلوقتي", String(availNow.length), availNow.length?`بقيمة ${rptM(availNow.reduce((a,s)=>a+num(s.fi.remaining),0))}`:"مفيش", availNow.length?"warn":"ok");
+  const byCo=new Map(); open.forEach(s=>{ const c=coShort(s.p.company)||"غير محدد"; const o=byCo.get(c)||{v:0,n:0}; o.v+=num(s.remaining); o.n++; byCo.set(c,o); });
+  const blocks = (byCo.size<2 ? "" : rptBars("المتبقي حسب الشركة","",[...byCo].sort((a,b)=>b[1].v-a[1].v).map(([l,o])=>({l, v:o.v, n:fmt(o.v), s:`${o.n} مشروع`}))))
+    + (lgSoon.length?`<div class="blk"><h3>خطابات ضمان بتنتهي خلال 60 يوم <small>لازم تتجدد أو تترد قبل الميعاد</small></h3><div class="mt">${lgSoon.map(s=>`<b>${esc(pName(s.p,true))}</b> — خطاب ${esc(s.fi.lgNo||"")} ينتهي ${d(s.fi.lgExpiry)}`).join(" · ")}</div></div>`:"");
+  const table = `<table><colgroup><col style="width:4%"><col style="width:24%"><col style="width:16%"><col style="width:20%"><col style="width:24%"><col style="width:12%"></colgroup>
+<thead><tr><th>م</th><th>المشروع</th><th>الختامي والتسليم</th><th>رد ضمان الأعمال</th><th>رد التأمين النهائي</th><th class="n">المتبقي للشركة</th></tr></thead><tbody>
+${rows.map((s,i)=>`<tr><td class="c">${i+1}</td>
+<td class="pj"><b>${esc(pName(s.p,true))}</b><div class="mt">عقد <bdi>${esc(realId(s.p.contractNo)||"—")}</bdi> · ${esc(coShort(s.p.company)||"")}${s.p.dept?` · ${esc(s.p.dept)}`:""}</div></td>
+<td>${esc(certLabel(s.fin))} <span class="pill ${s.finPaid?"ok":"warn"}">${s.finPaid?"اتصرف":"لم يُصرف"}</span>${s.finPaidDate?`<div class="mt">صُرف ${d(s.finPaidDate)}</div>`:""}<div class="mt">التسليم الابتدائي ${d(s.handover)}</div></td>
+<td><span class="pill ${s.wg.tone==="mute"?"":s.wg.tone||""}">${esc(s.wg.status||"—")}</span><div class="mt">القيمة <b>${s.wg.amount?rptM(s.wg.amount):"—"}</b> · المحصل <b>${s.wg.collected?rptM(s.wg.collected):"—"}</b></div>${num(s.wg.remaining)>0?`<div class="mt">المتبقي <b>${rptM(s.wg.remaining)}</b></div>`:""}${s.wg.paidDate?`<div class="mt">صُرف ${d(s.wg.paidDate)}</div>`:""}</td>
+<td><span class="pill ${s.fi.tone==="mute"?"":s.fi.tone||""}">${esc(s.fi.status||"—")}</span> <span class="mt">${s.fi.kind==="lg"?`خطاب ضمان ${esc(s.fi.lgNo||"")}`:"نقدي"}</span><div class="mt">القيمة <b>${s.fi.amount?rptM(s.fi.amount):"—"}</b> · المحصل <b>${s.fi.collected?rptM(s.fi.collected):"—"}</b></div><div class="mt">مرور السنة ${d(s.due)} · الإتاحة <span class="${s.avail&&s.avail<=T&&num(s.fi.remaining)>0?"late":""}">${d(s.avail)}</span>${s.fi.lgExpiry?` · الخطاب ينتهي ${d(s.fi.lgExpiry)}`:""}</div></td>
+<td class="n">${s.closed?`<span class="okc">مغلق</span>`:`<b>${rptM(s.remaining)}</b>`}</td></tr>`).join("")}
+</tbody><tfoot><tr><td colspan="5">إجمالي المتبقي · ${open.length} مشروع مفتوح من ${rows.length} (${cur})</td><td class="n">${rptM(tot)}</td></tr></tfoot></table>`;
+  rptDoc({title:"كشف مستحقات الشركة بعد الختامي", eyebrow:"رد ضمان الأعمال ورد التأمين النهائي", sub:[`${rows.length} مشروع`,...fl].join(" · "), kpis, blocks, table, land:true,
+    legend:`<span>الإتاحة بالأحمر = التأمين النهائي متاح للتحصيل ولسه ما اتحصلش</span>`, file:"كشف مستحقات ما بعد الختامي"});
 }
 
 function insAoa(){
@@ -6550,40 +6607,49 @@ async function exportInsXlsx(){
 }
 function exportInsHtml(){
   memo.clear();
-  const rows=insAoa(), br=t=>esc(t).replace(/\n/g,"<br>");
-  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف التأمينات الاجتماعية</title><style>
-@page{size:A4 landscape;margin:10mm}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:11px;color:#111;margin:0;padding:10px}
-h1{font-size:18px;margin:0}.sub{color:#444}table{width:100%;border-collapse:collapse;margin-top:12px}th,td{border:1px solid #777;padding:5px 6px;text-align:right;vertical-align:top}
-th{background:#dde3f2}td.n{direction:ltr;text-align:left;white-space:nowrap}.c{text-align:center}.req{direction:ltr;text-align:right;font-size:10px;color:#333}@media screen{body{max-width:1300px;margin:auto}}</style></head><body>
-<div style="display:flex;gap:14px;align-items:center"><img src="${LOGO_NAVY}" alt="" style="height:56px"><div><h1>كشف متابعة التأمينات الاجتماعية</h1><div class="sub">تحديث بتاريخ: ${dmy(today())} · ${rows.length} ملف</div></div></div>
-<table><thead><tr><th>م</th><th>رقم العقد</th><th>رقم المشروع</th><th>رقم الملف</th><th>الوضع الحالي</th><th>المطلوب</th><th>المسؤول</th></tr></thead><tbody>
-${rows.map(r=>`<tr><td class="c">${r[0]}</td><td><b>${br(r[1])}</b><div style="color:#555">${esc(r[3])}</div></td><td>${br(r[2])}</td><td>${br(r[4])}${r[5]?`<div class="req">${br(r[5])}</div>`:""}</td><td>${r[6]?`<b>${esc(r[6])}</b><br>`:""}${br(r[7])}${r[8]!==""?`<br><b>مطلوب دفع: ${fmt(r[8])}</b>`:""}</td><td>${br(r[9])}</td><td>${esc(r[10])}${r[11]?`<br><span style="color:#555">متابعة: ${esc(dmy(r[11]))}</span>`:""}</td></tr>`).join("")}
-</tbody></table><p style="color:#666">للطباعة أو الحفظ PDF: افتح الملف في المتصفح واضغط Ctrl+P.</p></body></html>`;
-  offer(`كشف التأمينات الاجتماعية ${today()}.html`, html);
+  const rows=insFiltered(), cur=esc(state.cfg.currency||"ج.م"), T=today(), d=x=>x?`<bdi>${dmy(x).replace(/‏/g,"")}</bdi>`:"";
+  const paidWait=rows.filter(([r])=>/تم الدفع/.test(r.status||"") && !insDone(r));
+  const due=rows.filter(([r])=>has(r.amountDue) && num(r.amountDue)>0 && !insDone(r) && !/تم الدفع/.test(r.status||"")), dueT=due.reduce((a,[r])=>a+num(r.amountDue),0);
+  const done=rows.filter(([r])=>insDone(r)).length, late=rows.filter(([r])=>r.nextDate && r.nextDate<T && !insDone(r));
+  const f=state.insFilter||{}, fl=rptFilt([["#nOwner","المسؤول"]]); if(f.status) fl.unshift(f.status==="__done"?"الأرشيف":f.status==="__none"?"بدون حالة":`الحالة: ${f.status}`); if($("#nSearch").value.trim()) fl.push(`بحث: «${$("#nSearch").value.trim()}»`);
+  const kpis = rptK("مطلوب دفعه للتأمينات", rptM(dueT), `${cur} · ${due.length} ملف`, "lead")
+    + rptK("عدد الملفات", String(rows.length), `على ${new Set(rows.map(([r])=>r.projectId)).size} مشروع`)
+    + (f.status==="__done" ? rptK("الشهادات اللي خلصت", `${done} <small>من ${rows.length}</small>`, "", "ok")
+       : rptK("اتدفع ومنتظر التسوية", String(paidWait.length), paidWait.length?`بقيمة ${rptM(paidWait.reduce((a,[r])=>a+num(r.amountDue),0))}`:"", paidWait.length?"":""))
+    + rptK("متابعة فات ميعادها", String(late.length), late.length?"راجع المسؤول":"كله في ميعاده", late.length?"bad":"ok");
+  const TC={bad:"#c0392b",warn:"#b7791f",ok:"#1f7a4d",info:"#1d4e89",mute:"#98a2b3"};
+  const bySt=new Map(); rows.forEach(([r])=>{ const k=r.status||"بدون حالة"; const o=bySt.get(k)||{n:0,v:0,t:insTone(r.status)}; o.n++; o.v+=num(r.amountDue); bySt.set(k,o); });
+  const blocks = rptBars("الملفات حسب الحالة","",[...bySt].sort((a,b)=>b[1].n-a[1].n).map(([l,o])=>({l, v:o.n, n:`${o.n} ملف`, s:o.v?`مطلوب ${fmt(o.v)}`:"", c:TC[o.t]})));
+  const table = `<table><colgroup><col style="width:4%"><col style="width:23%"><col style="width:15%"><col style="width:26%"><col style="width:18%"><col style="width:14%"></colgroup>
+<thead><tr><th>م</th><th>المشروع</th><th>الملف والطلبات</th><th>الحالة والوضع الحالي</th><th>المطلوب</th><th>المسؤول والمتابعة</th></tr></thead><tbody>
+${rows.map(([r,p],i)=>{ p=p||{}; const iv=insInv(r), reqs=(r.requests||[]).filter(x=>x.no), tn=insTone(r.status), lt=r.nextDate && r.nextDate<T && !insDone(r);
+  return `<tr><td class="c">${i+1}</td>
+<td class="pj"><b>${esc(pName(p,true))}</b><div class="mt">عقد <bdi>${esc(realId(p.contractNo)||"—")}</bdi>${realId(p.boqNo)?` · مقايسة <bdi>${esc(p.boqNo)}</bdi>`:""}</div>${iv?`<div class="mt">${esc(certLabel(iv))}</div>`:""}</td>
+<td>${realId(p.insFileNo)||r.fileNo?`<b><bdi>${esc(realId(p.insFileNo)||r.fileNo)}</bdi></b>`:"—"}${reqs.length?`<div class="mt">${reqs.map(x=>`طلب <bdi>${esc(x.no)}</bdi>${x.subject?` (${esc(x.subject)})`:""}`).join("<br>")}</div>`:""}</td>
+<td>${r.status?`<span class="pill ${tn==="mute"?"":tn}">${esc(r.status)}</span>`:""}${r.statusText?`<div class="mt" style="color:#475467">${esc(r.statusText).replace(/\n/g,"<br>")}</div>`:""}${has(r.amountDue)&&num(r.amountDue)>0?(/تم الدفع/.test(r.status||"")?`<div class="mt">اتدفع <b>${rptM(r.amountDue)}</b> ${cur}</div>`:`<div class="mt">مطلوب دفع <b class="late">${rptM(r.amountDue)}</b> ${cur}</div>`):""}</td>
+<td>${esc(r.required||"—").replace(/\n/g,"<br>")}</td>
+<td>${esc(r.owner||"—")}${r.nextDate?`<div class="mt ${lt?"late":""}">متابعة ${d(r.nextDate)}${lt?" (فات)":""}</div>`:""}</td></tr>`; }).join("")}
+</tbody><tfoot><tr><td colspan="5">إجمالي المطلوب دفعه · ${due.length} ملف (${cur})</td><td class="n">${rptM(dueT)}</td></tr></tfoot></table>`;
+  rptDoc({title:"كشف متابعة التأمينات الاجتماعية", eyebrow:"ملفات التأمينات والشهادات", sub:[`${rows.length} ملف`,...fl].join(" · "), kpis, blocks, table, land:true,
+    legend:`<span>ميعاد المتابعة بالأحمر = فات ولسه الملف مفتوح</span>`, file:"كشف التأمينات الاجتماعية"});
 }
 /* كشف القوة العاملة للطباعة / PDF — بنفس الفلاتر اللي على الشاشة */
 function exportMpHtml(){
   memo.clear(); renderMp();
   const vs = state.mpShown||[], rows = vs.map(mpRow), cur = esc(state.cfg.currency||"ج.م");
   const tot = rows.reduce((a,r)=>a+r.approved,0), paidN = vs.filter(v=>v.mpPaidDate).length, certN = vs.filter(v=>v.mpStatus==="تم الاستخراج").length, rdy = vs.filter(mpReady);
-  const fl = [["#mpStatusF","الموقف"],["#mpCo","الشركة"],["#mpDept","الإدارة"]].map(([s,l])=>{ const e=$(s); return e&&e.value?`${l}: ${e.selectedOptions[0]?.textContent||e.value}`:""; }).filter(Boolean);
+  const fl = rptFilt([["#mpStatusF","الموقف"],["#mpCo","الشركة"],["#mpDept","الإدارة"]]);
   if($("#mpSearch")?.value.trim()) fl.push(`بحث: «${$("#mpSearch").value.trim()}»`); if(state.mpReadyOnly) fl.push("الجاهز للدفع بس");
-  const kv = (l,v,s) => `<div class="k"><span>${l}</span><b>${v}</b>${s?`<small>${s}</small>`:""}</div>`;
-  const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>كشف القوة العاملة</title><style>
-@page{size:A4 landscape;margin:10mm 9mm 12mm}@page{@bottom-left{content:"صفحة " counter(page) " من " counter(pages);font:9px Tahoma;color:#667}}
-*{box-sizing:border-box}body{font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:11px;color:#14213d;margin:0;padding:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.hd{display:flex;gap:14px;align-items:center;border-bottom:3px solid #14213d;padding-bottom:10px}.hd img{height:54px}.hd h1{font-size:19px;margin:0}.hd .s{color:#556;margin-top:3px}
-.ks{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}.k{border:1px solid #d5dbe8;border-radius:8px;padding:8px 10px;background:#f6f8fc}.k>span{display:block;color:#556;font-size:10px}.k b{font-size:16px}.k b .m{direction:ltr;unicode-bidi:isolate}.k small{display:block;color:#778;font-size:9.5px}.k:first-child{background:#14213d;color:#fff;border-color:#14213d}.k:first-child>span,.k:first-child small{color:#cfd6e6}
-table{width:100%;border-collapse:collapse}th{background:#14213d;color:#fff;font-weight:600;padding:6px;font-size:10.5px;text-align:right}td{border-bottom:1px solid #e1e5ee;padding:5px 6px;vertical-align:top}tr:nth-child(even) td{background:#f8f9fc}thead{display:table-header-group}tr{break-inside:avoid}
-td.n,th.n{text-align:left;direction:ltr;white-space:nowrap}td.c{text-align:center;color:#778}.sb{color:#667;font-size:9.5px}.ok{color:#0a7a45;font-weight:600}.bad{color:#b42318;font-weight:600}.rd{background:#fff4d6;color:#8a5a00;border-radius:4px;padding:0 4px;font-size:9.5px}
-tfoot td{font-weight:700;border-top:2px solid #14213d;background:#eef1f8!important}.ft{color:#778;margin-top:10px;font-size:9.5px}@media screen{body{max-width:1300px;margin:auto}}</style></head><body>
-<div class="hd"><img src="${LOGO_NAVY}" alt=""><div><h1>كشف متابعة القوة العاملة</h1><div class="s">تحديث بتاريخ ${dmy(today())} · ${state.mpView==="arch"?"الأرشيف":"الجارية"} · ${vs.length} مستخلص${fl.length?` · ${esc(fl.join(" · "))}`:""}</div></div></div>
-<div class="ks">${kv("المعتمد للسداد",`<span class="m">${fmt(tot)}</span> ${cur}`,`${vs.length} مستخلص`)}${kv("جاهز فعليًا للدفع",`<span class="m">${fmt(rdy.reduce((a,v)=>a+mpRow(v).approved,0))}</span> ${cur}`,`${rdy.length} مستخلص`)}${kv("الشهادات المستخرجة",`${certN} من ${vs.length}`)}${kv("اتسدد",`${paidN} من ${vs.length}`)}</div>
-<table><thead><tr><th>م</th><th>المشروع</th><th>المستخلص</th><th>الموقف</th><th class="n">أساس الحساب</th><th class="n">نسبة الأجور</th><th class="n">مسدد سابقًا</th><th class="n">المتوقع</th><th class="n">تقدير المكتب</th><th class="n">المعتمد للسداد</th></tr></thead><tbody>
-${vs.map((v,i)=>{ const r=rows[i], k=r.k; return `<tr><td class="c">${i+1}</td><td><b>${esc(pName(k.p,true))}</b><div class="sb">${esc(coShort(k.company)||"")}${realId(k.p?.contractNo)?` · عقد ${esc(k.p.contractNo)}`:""}</div></td><td>${esc(certLabel(v))}<div class="sb">صافي ${fmt(k.net)}</div></td><td><span class="${v.mpStatus==="تم الاستخراج"?"ok":v.mpStatus==="لم يتم الاستخراج"?"bad":""}">${esc(v.mpStatus||"لم يُحدَّث")}</span>${v.mpPaidDate?`<div class="sb">اتسدد ${dmy(v.mpPaidDate)}</div>`:""}${mpReady(v)?` <span class="rd">جاهز للدفع</span>`:""}${v.mpNote?`<div class="sb">${esc(v.mpNote)}</div>`:""}</td><td class="n">${fmt(r.base)}<div class="sb">${r.custom?"من الحاسبة":r.byContract?"إجمالي العقد":"المستخلص"}</div></td><td class="n">${pctTxt(r.wage)}</td><td class="n">${r.prevPaid?fmt(r.prevPaid):"—"}</td><td class="n">${fmt(r.expected)}</td><td class="n">${has(v.mpEstimate)?fmt(v.mpEstimate):"—"}</td><td class="n"><b>${fmt(r.approved)}</b></td></tr>`; }).join("")}
-</tbody><tfoot><tr><td colspan="9">الإجمالي (${cur})</td><td class="n">${fmt(tot)}</td></tr></tfoot></table>
-<p class="ft">«المسدد سابقًا» = تقدير المكتب للمستخلصات اللي قبله على نفس العقد (برقم المستخلص) واللي اتسددت أو طلعت شهادتها. · للطباعة أو الحفظ PDF: Ctrl+P.</p></body></html>`;
-  offer(`كشف القوة العاملة ${today()}.html`, html);
+  const kpis = rptK("المعتمد للسداد", rptM(tot), `${cur} · ${vs.length} مستخلص`, "lead")
+    + rptK("جاهز فعليًا للدفع", rptM(rdy.reduce((a,v)=>a+mpRow(v).approved,0)), `${rdy.length} مستخلص`, rdy.length?"warn":"")
+    + rptK("الشهادات المستخرجة", `${certN} <small>من ${vs.length}</small>`, "", certN===vs.length&&vs.length?"ok":"")
+    + rptK("اتسدد", `${paidN} <small>من ${vs.length}</small>`, "");
+  const table = `<table><colgroup><col style="width:4%"><col style="width:21%"><col style="width:12%"><col style="width:15%"><col style="width:11%"><col style="width:6%"><col style="width:8%"><col style="width:8%"><col style="width:7%"><col style="width:8%"></colgroup>
+<thead><tr><th>م</th><th>المشروع</th><th>المستخلص</th><th>الموقف</th><th class="n">أساس الحساب</th><th class="n">الأجور</th><th class="n">مسدد سابقًا</th><th class="n">المتوقع</th><th class="n">تقدير المكتب</th><th class="n">المعتمد</th></tr></thead><tbody>
+${vs.map((v,i)=>{ const r=rows[i], k=r.k; return `<tr><td class="c">${i+1}</td><td class="pj"><b>${esc(pName(k.p,true))}</b><div class="mt">${esc(coShort(k.company)||"")}${realId(k.p?.contractNo)?` · عقد <bdi>${esc(k.p.contractNo)}</bdi>`:""}</div></td><td>${esc(certLabel(v))}<div class="mt">صافي ${rptM(k.net)}</div></td><td><span class="pill ${v.mpStatus==="تم الاستخراج"?"ok":v.mpStatus==="لم يتم الاستخراج"?"bad":""}">${esc(v.mpStatus||"لم يُحدَّث")}</span>${mpReady(v)?` <span class="pill warn">جاهز للدفع</span>`:""}${v.mpPaidDate?`<div class="mt">اتسدد <bdi>${dmy(v.mpPaidDate).replace(/‏/g,"")}</bdi></div>`:""}${v.mpNote?`<div class="mt">${esc(v.mpNote)}</div>`:""}</td><td class="n">${rptM(r.base)}<div class="mt">${r.custom?"من الحاسبة":r.byContract?"إجمالي العقد":"المستخلص"}</div></td><td class="n">${pctTxt(r.wage)}</td><td class="n">${r.prevPaid?rptM(r.prevPaid):"—"}</td><td class="n">${rptM(r.expected)}</td><td class="n">${has(v.mpEstimate)?rptM(v.mpEstimate):"—"}</td><td class="n"><b>${rptM(r.approved)}</b></td></tr>`; }).join("")}
+</tbody><tfoot><tr><td colspan="9">الإجمالي (${cur})</td><td class="n">${rptM(tot)}</td></tr></tfoot></table>`;
+  rptDoc({title:"كشف متابعة القوة العاملة", eyebrow:"صندوق العمالة غير المنتظمة", sub:[state.mpView==="arch"?"الأرشيف":"الجارية", `${vs.length} مستخلص`, ...fl].join(" · "), kpis, table, land:true,
+    legend:`<span>«المسدد سابقًا» = المعتمد للمستخلصات اللي قبله على نفس العقد (برقم المستخلص) واللي اتسددت أو طلعت شهادتها</span>`, file:"كشف القوة العاملة"});
 }
 async function exportMpXlsx(){
   let X; try{ X=await loadXLSX(); }catch{ toast("تعذر تحميل مكتبة Excel"); return; }
@@ -7041,6 +7107,12 @@ async function unarchiveIns(r){
     if(ok){ if(!cap.bad&&cap.list.length) undoNext={list:cap.list,at:Date.now()}; toast("الملف رجع للجارية"); logAct(`رجّع ملف تأمينات ${pName(proj(r.projectId)||{},true)} من الأرشيف`, r.invoiceId||"", r.projectId); }
   } finally { undoCap=null; }
 }
+/* المستخلص اللي اتسدد: زرار «تم استخراج الشهادة» جنبه → الشهادة تتسجل ويروح للأرشيف */
+async function mpCertDone(v){
+  const ref=db.collection("invoices").doc(v.id), cap={list:[]}; undoAdd(cap, ref);
+  if(await save(ref, {...stripId(v), mpStatus:"تم الاستخراج", mpPayReady:false, updatedAt:new Date().toISOString(), updatedBy:myId||""})){
+    if(!cap.bad&&cap.list.length) undoNext={list:cap.list,at:Date.now()}; toast(`اتسجلت شهادة القوة العاملة — ${certLabel(v)} راح للأرشيف`); logAct(`سجّل استخراج شهادة القوة العاملة لـ ${certLabel(v)} · ${pName(proj(v.projectId)||{},true)} (اتنقل للأرشيف)`, v.id, v.projectId); }
+}
 async function unarchiveMp(v){
   const ref=db.collection("invoices").doc(v.id), cap={list:[]}; undoAdd(cap, ref);
   if(await save(ref, {...stripId(v), mpStatus: v.mpStatusBefore && v.mpStatusBefore!=="تم الاستخراج" ? v.mpStatusBefore : "لم يتم الاستخراج", mpPaidDate: v.mpPaidBefore||"", updatedAt:new Date().toISOString(), updatedBy:myId||""})){
@@ -7048,6 +7120,7 @@ async function unarchiveMp(v){
 }
 document.addEventListener("click", e=>{
   const a=e.target.closest("[data-unarch-ins]"); if(a){ e.stopPropagation(); const r=state.ins.find(x=>x.id===a.dataset.unarchIns); if(r) confirmBtn(a,"اضغط تاني للتأكيد",()=>unarchiveIns(r)); return; }
+  const c=e.target.closest("[data-mpcert]"); if(c){ e.stopPropagation(); const v=state.invoices.find(x=>x.id===c.dataset.mpcert); if(v){ c.disabled=true; mpCertDone(v); } return; }
   const m=e.target.closest("[data-unarch-mp]"); if(m){ e.stopPropagation(); const v=state.invoices.find(x=>x.id===m.dataset.unarchMp); if(v) confirmBtn(m,"اضغط تاني للتأكيد",()=>unarchiveMp(v)); return; }
 }, true);
 
@@ -7477,8 +7550,9 @@ async function projShareImage(p){
 document.addEventListener("click", async e=>{ const b=e.target.closest("[data-pjshare]"); if(!b) return; e.preventDefault(); e.stopPropagation(); const p=proj(b.dataset.pjshare); if(!p) return;
   const blob=await projShareImage(p); shareImgDialog(blob, `مشروع-${(p.shortName||p.name||"").slice(0,30).replace(/[\\/:*?"<>|]/g,"")}.png`, pName(p,true)); }, true);
 /* ===== حسابي + الاختصارات + الجديد في البرنامج ===== */
-const APP_VER="2026.12.02";
+const APP_VER="2026.12.03";
 const CHANGELOG=[
+  ["2026.12.03","تقارير بشكل جديد",["تقرير التأمينات وتقرير ما بعد الختامي وتقرير القوة العاملة بقوا بنفس شكل تقرير الكشف: لوجو، أرقام فوق، توزيع، وترقيم صفحات وتوقيعات.","القوة العاملة: المستخلص اللي اتسدد بيظهر جنبه زرار «تم استخراج الشهادة» — دوسة واحدة ويروح للأرشيف."]],
   ["2026.12.02","مراجعة القوة العاملة والمزامنة",["«المسدد سابقًا» في القوة العاملة بقى بيمشي برقم المستخلص، وبيخصم بس اللي اتسدد أو طلعت شهادته — وفي الحاسبة اختيار «خصم المسدد سابقًا».","صفحة القوة العاملة: نسخة للطباعة / PDF، وفلتر الشركة والإدارة والترتيب.","شريط التحديد في القوة العاملة بيعرض سداد القوة العاملة والشهادة وجاهز للدفع.","التراجع بقى بيرجّع الإجراء الجماعي كله مرة واحدة.","خانة «رابط المرفقات» في المستخلص (لينك Drive أو مسار فولدر الشبكة).","التحديث اللحظي بيرجع لوحده لما النت يرجع، ولو تعديلين اتدمجوا بيقولك أنهي مستخلص وأنهي خانة."]],
   ["2026.12.01","بطاقات وصور للواتساب",["البرنامج بيفتح من غير نت حتى لو آخر دخول كان من بدري — بالبيانات المحفوظة على الجهاز، والتعديلات بتتبعت أول ما النت يرجع.","القوة العاملة: تقدر تغيّر المستخلص المربوط، وفيه حاسبة زي التأمينات (الأساس · الضريبة · نسبة الأجور · نسبة القوة العاملة − المسدد سابقًا) وكل خاناتها بتتعدل وبتتحفظ على المستخلص.","تقرير كشف المتابعة (PDF) اتعمل من جديد: صفحة ملخص في الأول، أرقام كل كشف، التوزيع على الشركات، جدول أنضف بالأيام في المكان والمراحل كنقط، ترقيم صفحات، وخانات توقيع.","سجل المستخلصات بقى فيه عرض «بطاقات» جنب الجدول، وكل بطاقة عليها زرار «صورة» بيطلع صورة نضيفة للمستخلص تبعتها على الواتساب.","حدد كذا مستخلص ← «إرسال وطباعة» ← «صورة للواتساب (بطاقات)» = صورة واحدة فيها كلهم.","بطاقات المشاريع اتجددت: شريط فلوس العقد (اتصرف · لم يُصرف · المتبقي) وزرار «صورة» للمشروع ومستخلصاته.","نافذة المشروع أولها «الملخص المالي»: قيمة العقد، المنفذ، اللي اتصرف واللي لسه، المتبقي، الخامات، تطور التنفيذ مستخلص بمستخلص، والشهادات."]],
   ["2026.11.30","لينك لكل حاجة وإشعارات",["كل مستخلص ومشروع وملف تأمينات بقى ليه لينك — زرار «نسخ الرابط» فوق النافذة، وتقدر تبعته لزميلك يفتحه على طول.","زرار الرجوع في المتصفح أو الموبايل بيقفل النافذة، وبيرجعك للصفحة اللي كنت فيها.","مسار فوق عنوان النافذة (الصفحة ‹ المشروع ‹ المستخلص) — اضغط اسم المشروع يفتحه.","جرس الإشعارات: اللي عمله زمايلك آخر أسبوعين + التنبيهات المهمة، والجديد عليه نقطة.","نافذة المشروع بقت تابات: المستخلصات · المراحل · المتابعة والسجل · الختامي · البيانات، ومعاها سجل كل التعديلات على المشروع.","قايمة «حسابي» من اسمك تحت، واختصارات الكيبورد (اضغط ؟).","3 ثيمات جديدة من «المظهر»: رسمي · عصري · داكن احترافي."]],
