@@ -7103,7 +7103,7 @@ function matDialog(invId){
         <label class="chk mi-rm" title="خرسانة جاهزة: الأسمنت والرمل والسن ما بيتحسبوش"><input type="checkbox" data-f="rm" ${it.rm?"checked":""}> جاهزة</label>
         <button type="button" class="ib mi-x" data-mdel="${i}" title="حذف البند" aria-label="حذف البند">${ico("x")}</button>
       </div>
-      <div class="mi-out">${c.isNew?`<span class="wn-t">${ico("plus")} ${esc(c.warn)}</span> <button type="button" class="btn sm ghost mi-rbtn" data-mrates="${i}">${ico("pen")}اكتب المعدلات</button>`:c.warn?`<span class="bad-t">${ico("warn")} ${esc(c.warn)}</span>`:parts.length?parts.join(" · "):`<span class="faint">بدون خامات محسوبة</span>`}${c.t?.note?` <span class="faint">— ${esc(c.t.note)}</span>`:""}</div></div>`; };
+      <div class="mi-out">${c.isNew?`<span class="wn-t">${ico("plus")} ${esc(c.warn)}</span> <button type="button" class="btn sm ghost mi-rbtn" data-mrates="${i}">${ico("pen")}اكتب المعدلات</button>`:(c.warn?`<span class="bad-t">${ico("warn")} ${esc(c.warn)}</span>`:parts.length?parts.join(" · "):`<span class="faint">بدون خامات محسوبة</span>`)+` <button type="button" class="btn sm ghost mi-rbtn" data-mrates="${i}">${ico("pen")}المعدلات</button>`}${c.t?.note?` <span class="faint">— ${esc(c.t.note)}</span>`:""}</div></div>`; };
   const totHtml=()=>{ const t=matTotals(d,lib), used=MAT_KEYS.filter(([k])=>t.tot[k]>0);
     return used.length ? `<table class="dt mat-tot"><thead><tr><th>الخامة</th><th class="n">الكمية</th><th>الوحدة</th><th class="n">سعر الوحدة</th><th class="n">القيمة</th></tr></thead><tbody>${used.map(([k,l,u])=>{ const pr=num((lib.prices||{})[k]);
       return `<tr><td>${esc(l)}</td><td class="n"><b class="num">${mfmt(t.tot[k])}</b></td><td>${esc(u)}</td><td class="n">${pr?fmt(pr):"—"}</td><td class="n">${pr?fmt(t.tot[k]*pr):"—"}</td></tr>`; }).join("")}</tbody>
@@ -7123,13 +7123,17 @@ function matDialog(invId){
     onMount:()=>{ const box=form.querySelector("#miBox"), tot=form.querySelector("#miTot");
       const draw=()=>{ box.innerHTML=d.items.map(rowHtml).join(""); tot.innerHTML=totHtml(); };
       const upd=i=>{ const el=box.querySelector(`[data-mi="${i}"]`); if(!el) return; const c=matItemCalc(d.items[i],lib), parts=MAT_KEYS.filter(([k])=>c.out[k]).map(([k,l,u])=>`${l} <b class="num">${mfmt(c.out[k])}</b> ${u}`);
-        el.classList.toggle("bad",!!c.warn&&!c.isNew); el.classList.toggle("newt",!!c.isNew); el.querySelector(".mi-out").innerHTML=c.isNew?`<span class="wn-t">${ico("plus")} ${esc(c.warn)}</span> <button type="button" class="btn sm ghost mi-rbtn" data-mrates="${i}">${ico("pen")}اكتب المعدلات</button>`:c.warn?`<span class="bad-t">${ico("warn")} ${esc(c.warn)}</span>`:parts.length?parts.join(" · "):`<span class="faint">بدون خامات محسوبة</span>`; tot.innerHTML=totHtml(); };
+        el.classList.toggle("bad",!!c.warn&&!c.isNew); el.classList.toggle("newt",!!c.isNew); el.querySelector(".mi-out").innerHTML=c.isNew?`<span class="wn-t">${ico("plus")} ${esc(c.warn)}</span> <button type="button" class="btn sm ghost mi-rbtn" data-mrates="${i}">${ico("pen")}اكتب المعدلات</button>`:(c.warn?`<span class="bad-t">${ico("warn")} ${esc(c.warn)}</span>`:parts.length?parts.join(" · "):`<span class="faint">بدون خامات محسوبة</span>`)+` <button type="button" class="btn sm ghost mi-rbtn" data-mrates="${i}">${ico("pen")}المعدلات</button>`; tot.innerHTML=totHtml(); };
       box.addEventListener("input", e=>{ const r=e.target.closest("[data-mi]"), f=e.target.dataset.f; if(!r||!f) return; const i=+r.dataset.mi; d.items[i][f]= f==="rm" ? e.target.checked : e.target.value;
         if(f==="type"){ const t=lib.types.find(x=>matNorm(x.name)===matNorm(e.target.value)); if(t && !d.items[i].unit){ d.items[i].unit=t.unit; r.querySelector('[data-f="unit"]').value=t.unit; } } upd(i); });
       const updAll=()=>d.items.forEach((_,i)=>upd(i));
       box.addEventListener("change", e=>{ if(e.target.dataset.f==="type"){ const i=+e.target.closest("[data-mi]").dataset.mi; if(ensureType(d.items[i].type, d.items[i].unit)) updAll(); }
         if(e.target.dataset.f==="rm"){ const i=+e.target.closest("[data-mi]").dataset.mi; d.items[i].rm=e.target.checked; upd(i); } });
-      box.addEventListener("click", e=>{ const rb=e.target.closest("[data-mrates]"); if(rb){ const i=+rb.dataset.mrates, it=d.items[i], t=lib.types.find(x=>matNorm(x.name)===matNorm(it.type)); if(!t) return;
+      box.addEventListener("click", e=>{ const rb=e.target.closest("[data-mrates]"); if(rb){ const i=+rb.dataset.mrates, it=d.items[i];
+          /* لو البند ملوش نوع في الجدول: بنعمل نوع جديد باسم النوع المكتوب، ولو فاضي باسم وصف البند */
+          if(!lib.types.find(x=>matNorm(x.name)===matNorm(it.type))){ const nm=(it.type||it.desc||"").trim(); if(!nm){ toast("اكتب وصف البند أو نوعه الأول"); return; }
+            ensureType(nm, it.unit); if(!it.type){ it.type=nm; const ti=rb.closest("[data-mi]").querySelector('[data-f="type"]'); if(ti) ti.value=nm; } }
+          const t=lib.types.find(x=>matNorm(x.name)===matNorm(it.type)); if(!t) return;
           const row=rb.closest("[data-mi]"); let ed=row.querySelector(".mi-rates"); if(ed){ ed.remove(); return; }
           ed=document.createElement("div"); ed.className="mi-rates"; ed.innerHTML=`<p class="hint">معدلات «${esc(t.name)}» لكل ${esc(t.unit||"وحدة")} — بتتحفظ في جدول المعدلات وتتطبق على أي بند بنفس النوع:</p><div class="mi-rg">${MAT_KEYS.map(([k,l,u])=>`<label><span>${esc(l)} <small>(${esc(u)})</small></span><input class="cell num" inputmode="decimal" data-rk="${k}" value="${t.r[k]||""}"></label>`).join("")}</div>`;
           row.append(ed); ed.querySelector("input").focus();
