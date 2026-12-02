@@ -2768,6 +2768,8 @@ td.sel{cursor:pointer}
 .qattn svg.i{width:15px;height:15px;color:var(--warn)}
 .qattn select{border:0;background:transparent;font:inherit;font-size:.84rem;font-weight:600;padding:7px 4px;color:var(--fg);cursor:pointer}
 .qattn.on{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--surface))}
+button.qattn{font:inherit;font-size:.84rem;font-weight:600;padding:7px 12px;cursor:pointer;color:var(--bad)}button.qattn svg.i{color:var(--bad)}
+@media (max-width:900px){button.qattn{order:-1;margin-inline-start:0}}
 .qattn.on svg.i{color:var(--bad)}
 /* فاصل واضح بين كل مستخلص والتاني في الكشف */
 @media (min-width:1061px){
@@ -4312,7 +4314,8 @@ function renderSat(){
     const tb=(st,n,t)=>`<button type="button" class="qtab" role="tab" data-qst="${esc(st)}" aria-selected="${st===""?!f.stage:msHas(f.stage,st)}">${st?`<i class="qdot" style="background:${stageColor(st)}"></i>`:""}${esc(t)}<b class="num">${n}</b></button>`;
     const at=(key,n,t)=>`<option value="${key}" ${(f.alert||"")===key?"selected":""}>${esc(t)}${key?` (${n})`:""}</option>`;
     $("#satTabs").innerHTML = tb("",allSt.length,"كل الأماكن") + stl.map(st=>tb(st,cnt(st),st)).join("")
-      + `<label class="qattn ${f.alert?"on":""}"><svg class="i"><use href="#i-warn"/></svg><select id="satAttn" aria-label="محتاج اهتمام">${at("",0,"محتاج اهتمام: الكل")}${at("late",nLate,`متأخر +${num(cfg.lateDays||30)} يوم`)}${at("noIns",nIns,"واقف على شهادة التأمينات")}${at("noMp",nMp,"قوة عاملة لم تُستخرج")}${at("ready",nReady,"جاهز للصرف (تمت التسوية)")}${at("unpaid",unpaid.length,"لم يُصرف")}</select></label>`; }
+      /* «محتاج اهتمام» اتشالت؛ بيظهر بس شريحة تتقفل لو فيه فلتر شغّال (زي «كل المتأخر» من الرئيسية/الجرس) */
+      + (f.alert?`<button type="button" class="qattn on" id="satAttnX" title="إلغاء الفلتر">${ico("warn")}<span>${esc({late:`متأخر +${num(cfg.lateDays||30)} يوم`,noIns:"واقف على شهادة التأمينات",noMp:"قوة عاملة لم تُستخرج",ready:"جاهز للصرف",unpaid:"لم يُصرف"}[f.alert]||"")}</span>${ico("x")}</button>`:""); }
 
   // pipeline
   { const fs=f.stage; f.stage=""; const all=satBase(true).map(v=>[v,calc(v)]); f.stage=fs;
@@ -6411,7 +6414,8 @@ const raiseFile = rv => state.ins.find(f=>f.raiseInvoiceId===rv.id);
 const raiseOrig = rv => { const f=raiseFile(rv); return f ? (insInv(f)||null) : raiseOrigGuess(rv); };
 const raiseRefFor = (orig, f) => f?.raiseInvoiceId ? state.invoices.find(v=>v.id===f.raiseInvoiceId)||null
   : orig ? state.invoices.find(rv=>isRaiseRef(rv) && rv.projectId===orig.projectId && !raiseFile(rv) && raiseOrigGuess(rv)?.id===orig.id)||null : null;
-const raiseReady = rv => { const o=raiseOrig(rv); const f=raiseFile(rv)||(o&&insForInv(o.id)); return !!((o && calc(o).insLabel==="تم استخراج الشهادة") || (f && insDone(f))); };
+/* جاهز لو: شهادة الأصلي طلعت، أو ملف تأميناته خلص، أو المستخدم سجّل على رد التعلية نفسه «تم استخراج الشهادة» */
+const raiseReady = rv => { if(rv?.insStatus==="نعم") return true; const o=raiseOrig(rv); const f=raiseFile(rv)||(o&&insForInv(o.id)); return !!((o && calc(o).insLabel==="تم استخراج الشهادة") || (f && insDone(f))); };
 const raiseTxt = rv => { const o=raiseOrig(rv), on=o?certLabel(o):"المستخلص الأصلي"; return rv.paid==="نعم" ? "اتصرف" : raiseReady(rv) ? `جاهز للصرف — تأمينات ${on} اتدفعت` : `لا يُصرف قبل دفع تأمينات ${on}`; };
 const needsCert = v => { const k=calc(v); return k.insLabel==="لم يتم استخراج الشهادة" || k.insLabel==="لم يُحدَّث"; };
 const missingCert = pid => state.invoices.filter(v=>v.projectId===pid && calc(v).insLabel==="لم يتم استخراج الشهادة");
@@ -7229,7 +7233,7 @@ $("#acXlsx").onclick=async()=>{ try{ const X=await loadXLSX();
 { let qt; $("#sQ").addEventListener("input", e=>{ clearTimeout(qt); qt=setTimeout(()=>{ state.satQ=e.target.value; satChanged(); }, 140); });
   $("#sQ").addEventListener("keydown", e=>{ if(e.key==="Escape" && e.target.value){ e.preventDefault(); e.stopPropagation(); e.target.value=""; state.satQ=""; satChanged(); } }); }
 $("#satTabs").onclick=e=>{ const b=e.target.closest("[data-qst]"); if(!b) return; const st=b.dataset.qst; state.satFilter.stage = (!st || state.satFilter.stage===st) ? "" : st; satChanged(); };
-$("#satTabs").addEventListener("change", e=>{ if(e.target.id==="satAttn"){ state.satFilter.alert=e.target.value; satChanged(); } });
+$("#satTabs").addEventListener("click", e=>{ if(e.target.closest("#satAttnX")){ state.satFilter.alert=""; satChanged(); } });
 $("#satAlerts").onclick=e=>{ const b=e.target.closest("[data-alert]"); if(b){ state.satFilter.alert = state.satFilter.alert===b.dataset.alert ? "" : b.dataset.alert; satChanged(); } };
 ["#iSearch","#iCompany","#iDept","#iPaid","#iType","#iSatOnly","#iMpOnly","#iGroup","#iStage"].forEach(s=>$(s).addEventListener("input",()=>{clearSel();state.invLimit=60;memo.clear();renderInv();}));
 $("#invMoreBtn").onclick=()=>{ state.invLimit+=60; memo.clear(); renderInv(); };
