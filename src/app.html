@@ -2871,9 +2871,11 @@ button.qattn{font:inherit;font-size:.84rem;font-weight:600;padding:7px 12px;curs
 .mi-rbtn{margin-inline-start:6px;padding:2px 8px;font-size:.74rem}
 .mi-rates{margin-top:8px;padding:10px;border-radius:10px;background:var(--sunk);border:1px dashed var(--line)}
 .mi-rates .hint{margin:0 0 8px}
-.mi-rg{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
-.mi-rg label{display:flex;flex-direction:column;gap:3px;font-size:.74rem;color:var(--muted)}
-.mi-rg input{height:36px;box-sizing:border-box;width:100%;text-align:center}
+.mi-rg{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;align-items:end}
+.mi-rg label{display:flex;flex-direction:column;justify-content:flex-end;gap:3px;font-size:.74rem;color:var(--muted);line-height:1.35}
+.mi-rg input{height:36px;box-sizing:border-box;width:100%;text-align:center;direction:ltr;unicode-bidi:plaintext}
+.mr-t input.mr-n,input[data-pk]{direction:ltr;text-align:center}
+input.mi-qty{direction:ltr;text-align:right;unicode-bidi:plaintext}
 /* المسار فوق عنوان النافذة */
 .dw-crumb{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.74rem;color:var(--muted);margin:0 0 4px;min-width:0}
 .dw-crumb .crs{opacity:.6}
