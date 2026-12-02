@@ -6412,7 +6412,8 @@ const raiseFile = rv => state.ins.find(f=>f.raiseInvoiceId===rv.id);
 const raiseOrig = rv => { const f=raiseFile(rv); return f ? (insInv(f)||null) : raiseOrigGuess(rv); };
 const raiseRefFor = (orig, f) => f?.raiseInvoiceId ? state.invoices.find(v=>v.id===f.raiseInvoiceId)||null
   : orig ? state.invoices.find(rv=>isRaiseRef(rv) && rv.projectId===orig.projectId && !raiseFile(rv) && raiseOrigGuess(rv)?.id===orig.id)||null : null;
-const raiseReady = rv => { const o=raiseOrig(rv); const f=raiseFile(rv)||(o&&insForInv(o.id)); return !!((o && calc(o).insLabel==="تم استخراج الشهادة") || (f && insDone(f))); };
+/* جاهز لو: شهادة الأصلي طلعت، أو ملف تأميناته خلص، أو المستخدم سجّل على رد التعلية نفسه «تم استخراج الشهادة» */
+const raiseReady = rv => { if(rv?.insStatus==="نعم") return true; const o=raiseOrig(rv); const f=raiseFile(rv)||(o&&insForInv(o.id)); return !!((o && calc(o).insLabel==="تم استخراج الشهادة") || (f && insDone(f))); };
 const raiseTxt = rv => { const o=raiseOrig(rv), on=o?certLabel(o):"المستخلص الأصلي"; return rv.paid==="نعم" ? "اتصرف" : raiseReady(rv) ? `جاهز للصرف — تأمينات ${on} اتدفعت` : `لا يُصرف قبل دفع تأمينات ${on}`; };
 const needsCert = v => { const k=calc(v); return k.insLabel==="لم يتم استخراج الشهادة" || k.insLabel==="لم يُحدَّث"; };
 const missingCert = pid => state.invoices.filter(v=>v.projectId===pid && calc(v).insLabel==="لم يتم استخراج الشهادة");
