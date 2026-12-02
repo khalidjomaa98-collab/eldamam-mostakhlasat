@@ -7457,6 +7457,8 @@ function matItemCalc(it, lib){ const t=lib.types.find(x=>matNorm(x.name)===matNo
   const noRates = t && t.auto && !MAT_KEYS.some(([k])=>num(t.r[k]));
   if(!matNorm(it.type)) warn = it.desc||it.qty ? "اختار نوع البند" : ""; else if(!t) warn="نوع جديد — هيتضاف لجدول المعدلات أول ما تخلص كتابة"; else if(noRates) warn="نوع بند جديد — اتضاف لجدول المعدلات، اكتب معدلاته"; else if(!(q>0)) warn="الكمية ناقصة";
   MAT_KEYS.forEach(([k])=>{ let v = t ? q*num(t.r[k]) : 0; if(it.rm && MAT_LOOSE.includes(k)) v=0; if(k==="rmx" && !it.rm) v=0; out[k]=v; });
+  /* «جاهزة» والنوع معدل الخرسانة الجاهزة فيه صفر: لو البند بالمتر المكعب فالخرسانة = الكمية نفسها، غير كده بننبّه يتكتب المعدل */
+  if(it.rm && t && !num(t.r.rmx) && q>0 && !warn){ if(/م\s*(3|³|مكعب)/.test(String(it.unit||t.unit||""))) out.rmx=q; else warn="خرسانة جاهزة — اكتب معدل «خرسانة جاهزة» للنوع ده (مش بالمتر المكعب)"; }
   return {out, warn, t, isNew:!!noRates}; }
 function matTotals(a, lib){ const tot=Object.fromEntries(MAT_KEYS.map(([k])=>[k,0])); let warns=0, fresh=0;
   (a.items||[]).forEach(it=>{ const c=matItemCalc(it,lib); if(c.isNew) fresh++; else if(c.warn) warns++; MAT_KEYS.forEach(([k])=>tot[k]+=c.out[k]); });
