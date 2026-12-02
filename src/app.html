@@ -1946,6 +1946,7 @@ dialog.drawer{height:fit-content}
 
 .ist-s{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:.82rem;line-height:1.4;padding:4px 11px 4px 10px;border-radius:10px;background:color-mix(in srgb,var(--sc) 13%,transparent);border:1px solid color-mix(in srgb,var(--sc) 40%,transparent);color:var(--fg);max-width:100%}
 .ist-s i{width:8px;height:8px;border-radius:50%;background:var(--sc);flex:none}
+.ins-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--sc);margin-inline-start:4px;vertical-align:1px}
 
 
 
@@ -2141,6 +2142,17 @@ tr.ready{box-shadow:inset -3px 0 0 var(--ok)!important}
 #insT td.ins-sm{min-width:150px;max-width:200px}
 #insT .ins-1{max-width:200px}
 #insT .ins-late{color:var(--bad);font-weight:700}
+#insT .ist-s.ist-c{background:color-mix(in srgb,var(--sc) 13%,var(--surface))!important;border:1px solid color-mix(in srgb,var(--sc) 38%,transparent)!important;color:color-mix(in srgb,var(--sc) 82%,var(--fg));font-weight:700}
+#insT .ist-s.ist-c i{background:var(--sc)}
+#insT tr.insr>td{background:color-mix(in srgb,var(--sc) 3.5%,var(--surface))}
+#insT tr.insr.ready>td{background:color-mix(in srgb,var(--ok) 7%,var(--surface))}
+#insT .ins-det{font-size:.78rem;color:var(--muted);margin-top:5px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:260px}
+#insT tr.ins-gh>td{background:color-mix(in srgb,var(--sc) 9%,var(--surface))!important;border-top:2px solid color-mix(in srgb,var(--sc) 45%,transparent);padding:8px 12px!important}
+#insT .ins-gh-in{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.86rem}
+#insT .ins-gh-in i{width:10px;height:10px;border-radius:50%;background:var(--sc);flex:none}
+#insT .ins-gh-in b{color:color-mix(in srgb,var(--sc) 80%,var(--fg))}
+#insT .ins-gh-in span{color:var(--muted);font-size:.8rem}
+#insT .ins-gh-in span+span::before{content:"· ";}
 #insT tr.picked>td{background:color-mix(in srgb,var(--accent) 10%,transparent)!important}
 @media (max-width:1240px){ #insT th,#insT td{padding:9px 8px} #insT td.pn{min-width:160px} }
 
@@ -2451,6 +2463,10 @@ html:root[data-font="tajawal"]{--f-display:"Tajawal",Tahoma,sans-serif;--f-body:
   #insT:not(#_):not(#_) tbody tr{position:relative;row-gap:2px}
   #insT:not(#_):not(#_) tbody tr td.sel{position:absolute;top:8px;left:8px;padding:6px;z-index:1}
   #insT:not(#_):not(#_) tbody tr td.icv{padding-inline-end:40px}
+  #insT:not(#_):not(#_) tbody tr.ins-gh{display:block;border:0;box-shadow:none;background:transparent;padding:0;margin:14px 0 2px}
+  #insT:not(#_):not(#_) tbody tr.ins-gh>td{display:block;border-radius:10px;padding:8px 12px!important}
+  #insT:not(#_):not(#_) tbody tr.insr{border-inline-start:4px solid var(--sc)}
+  #insT .ins-det{max-width:none}
 }
 /* الموبايل: فلاتر مطوية + رؤوس صفحات أخف + كروت القوة العاملة أقصر */
 .mfbtn{display:none}
@@ -2786,7 +2802,7 @@ button.qattn{font:inherit;font-size:.84rem;font-weight:600;padding:7px 12px;curs
 .arch-seg button svg.i{width:14px;height:14px}
 @media (min-width:1061px){
   #insT{table-layout:fixed}
-  #insT th:nth-child(1){width:40px} #insT th:nth-child(2){width:19%} #insT th:nth-child(3){width:15%} #insT th:nth-child(4){width:13%}
+  #insT th:nth-child(1){width:40px} #insT th:nth-child(2){width:18%} #insT th:nth-child(3){width:14%} #insT th:nth-child(4){width:19%}
   #insT th:nth-child(5){width:11%} #insT th:nth-child(6){width:9%} #insT th:nth-child(7){width:10%}
   #insT td.ins-sm .ins-1{white-space:normal;-webkit-line-clamp:2;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
 }
@@ -5992,6 +6008,14 @@ thead{display:table-header-group}tr{break-inside:avoid}.kpis,.blk,.hd{break-insi
 const insTone = st => { const t=String(st||""); if(/مطلوب الدفع|مطلوب دفع/.test(t)) return "bad"; if(/اعتراض/.test(t)) return "warn"; if(/تم استخراج|لا توجد مديونية|منتهي/.test(t)) return "ok"; if(/تسوية|رفع|تم الدفع/.test(t)) return "info"; return "mute"; };
 const toneColor = t => ({bad:"var(--bad)",warn:"var(--warn)",ok:"var(--ok)",info:"var(--info)"})[t] || "var(--faint)";
 const insDone = r => insTone(r.status)==="ok";
+/* كل حالة ليها لون وترتيب ثابت — الصفوف بتتقسم بيها، والشارة وخط الصف بلونها */
+const INS_META=[["مطلوب الدفع","#d92d20","بالترتيب: الدفع الأول"],["اعتراض مقدم","#e04f16",""],["مطلوب رفع مستخلص","#ca8504",""],["جاري تسوية الملف","#1570ef",""],["مطلوب معرفة الموقف","#667085",""],["تم الدفع – منتظر التسوية","#7a5af8",""],["تم الدفع – منتظر الشهادة","#0e9384",""],["لا توجد مديونية","#079455",""],["تم استخراج الشهادة","#079455",""]];
+const insKey = st => qNorm(String(st||"").replace(/[–—-]/g," ")).replace(/\s+/g," ").trim();
+const insMeta = st => { const k=insKey(st); const i=INS_META.findIndex(([x])=>insKey(x)===k); if(i>=0) return {c:INS_META[i][1], o:i};
+  const t=insTone(st); return {c:{bad:"#d92d20",warn:"#e04f16",ok:"#079455",info:"#1570ef"}[t]||"#98a2b3", o:st?50:99}; };
+/* «الوضع الحالي» = تفاصيل تحت الحالة: بيتشال منه اسم الحالة لو مكرر في أوله، ولو هو نفس الحالة مبيظهرش */
+const insDetail = r => { let t=String(r.statusText||"").replace(/^['"’‘]+|['"’‘]+$/g,"").trim(); const st=String(r.status||"").trim(); if(!st) return t;
+  if(insKey(t)===insKey(st)) return ""; const k=insKey(st); if(insKey(t).startsWith(k)){ const cut=t.replace(/^[^\-–—:]*[\-–—:]\s*/,""); if(cut!==t && insKey(t.slice(0,t.length-cut.length)).startsWith(k.slice(0,6))) t=cut; } return t; };
 const insFor = pid => state.ins.find(r=>r.projectId===pid);
 const insForInv = vid => state.ins.find(r=>r.invoiceId===vid);
 const insInv = r => r.invoiceId ? state.invoices.find(v=>v.id===r.invoiceId) : null;
@@ -6055,22 +6079,31 @@ function renderIns(){
     $("#insT").innerHTML = `<tbody><tr><td><div class="empty">${ico("shield")}<div>${state.ins.length?"لا توجد ملفات بالفلاتر الحالية.":"لا توجد ملفات تأمينات بعد. اضغط «ملف تأمينات» أو اختر مشروعًا من القائمة أدناه."}</div></div></td></tr></tbody>`;
   } else {
     const totDue = rows.reduce((a,[r])=>a+num(r.amountDue),0);
-    $("#insT").innerHTML = `<thead><tr><th class="sel"></th><th>المشروع</th><th>المستخلص</th><th>الحالة</th><th>رقم الملف</th><th class="n">المطلوب دفعه</th><th>المتابعة التالية</th><th>الوضع الحالي</th></tr></thead><tbody>${
-      rows.map(([r,p])=>{ p=p||{}; const tone=insTone(r.status), iv=insInv(r), ik=iv?calc(iv):null, late=r.nextDate && r.nextDate<today() && !insDone(r), rd=insReadyPay(r);
+    $("#insT").innerHTML = `<thead><tr><th class="sel"></th><th>المشروع</th><th>المستخلص</th><th>الحالة والوضع</th><th>رقم الملف</th><th class="n">المطلوب دفعه</th><th>المتابعة التالية</th><th>المطلوب</th></tr></thead><tbody>${
+      (()=>{ const grp = !f.status || f.status==="__done" ? null : 1; let last=null; const order=rows.slice();
+        if(!grp) order.sort((a,b)=>insMeta(a[0].status).o-insMeta(b[0].status).o);
+        return order.map(([r,p])=>{ let gh="";
+          if(!grp){ const k=r.status||""; if(k!==last){ last=k; const g=order.filter(([x])=>(x.status||"")===k), m=insMeta(k), gd=g.reduce((a,[x])=>a+num(x.amountDue),0);
+            gh=`<tr class="ins-gh" style="--sc:${m.c}"><td colspan="8"><div class="ins-gh-in"><i></i><b>${esc(k||"بدون حالة")}</b><span class="num">${g.length} ملف</span>${gd?`<span class="num">${/تم الدفع/.test(k)?"اتدفع":"مطلوب"} ${fmt(gd)}</span>`:""}</div></td></tr>`; } }
+          return gh + insRowHtml(r,p); }).join(""); })()
+    }</tbody><tfoot><tr><td colspan="5">الإجمالي</td><td class="n">${money(totDue)}</td><td colspan="2"></td></tr></tfoot>`;
+  }
+  insAfterRender();
+}
+function insRowHtml(r,p){ { const cfg=state.cfg; p=p||{}; const tone=insTone(r.status), iv=insInv(r), ik=iv?calc(iv):null, late=r.nextDate && r.nextDate<today() && !insDone(r), rd=insReadyPay(r);
         const reqs=(r.requests||[]).filter(x=>x.no), stp=iv?(invSteps(iv,ik).find(x=>x.cur)||{}).label:"";
         const rv=iv?raiseRefFor(iv,r):null, rvTxt=rv?(rv.paid==="نعم"?"اتصرف":(raiseReady(rv)?"جاهز للصرف":"مستني التأمينات")):"";
-        const txt=String(r.statusText||"").replace(/^['"’‘]+|['"’‘]+$/g,"");
-        return `<tr class="cor insr ${rd?"ready":""} ${state.isel.has(r.id)?"picked":""}" style="--cc:${coVar(p.company)};cursor:pointer" data-ins="${esc(r.id)}">
+        const txt=insDetail(r), m=insMeta(r.status);
+        return `<tr class="cor insr ${rd?"ready":""} ${state.isel.has(r.id)?"picked":""}" style="--cc:${m.c};--sc:${m.c};cursor:pointer" data-ins="${esc(r.id)}">
         <td class="sel"><input type="checkbox" class="isb" data-isel="${esc(r.id)}" ${state.isel.has(r.id)?"checked":""} aria-label="تحديد"></td>
         <td class="pn">${rd?readyChip():""}<span title="${esc(p.name||"")}">${esc(pName(p,true))}</span><div class="sub2">${coTag(p.company)}${realId(p.contractNo)?` · عقد <span class="code">${esc(p.contractNo)}</span>`:""}</div></td>
         <td class="icv">${iv?`<span class="certp ${ik.work?"":"ret"}">${esc(certLabel(iv))}</span>${stp?`<div class="sub2">${esc(stp)}</div>`:""}${rv?`<div class="sub2" title="${esc(certLabel(rv))}">${esc(certLabel(rv).replace(/\s*تأمينات\s*[اإ]جتماعية/,""))}</div><div class="sub2"><span class="num">${fmt(calc(rv).net)}</span> · ${esc(rvTxt)}</div>`:""}`:`<span class="warnline small">غير مربوط</span>`}</td>
-        <td class="stc">${r.status?`<span class="ist-s" style="--sc:${toneColor(tone)}"><i></i>${esc(r.status)}</span>`:`<span class="faint small">بدون حالة</span>`}</td>
+        <td class="stc">${r.status?`<span class="ist-s ist-c"><i></i>${esc(r.status)}</span>`:`<span class="faint small">بدون حالة</span>`}${txt?`<div class="ins-det" title="${esc(txt)}">${esc(txt)}</div>`:""}</td>
         <td><span class="num">${esc(realId(p.insFileNo)||r.fileNo||"—")}</span>${reqs.length?`<div class="sub2" title="${esc(reqs.map(x=>x.no+(x.subject?" — "+x.subject:"")).join("\n"))}">${reqs.length} طلب</div>`:""}</td>
         <td class="n">${num(r.amountDue)?`<b>${money(r.amountDue)}</b>`:"<span class='faint'>—</span>"}</td>
         <td class="nx">${r.nextDate?`<span class="dte ${late?"ins-late":""}">${dmy(r.nextDate)}</span>`:"<span class='faint'>—</span>"}${r.owner?`<div class="sub2">${esc(r.owner)}</div>`:""}</td>
-        <td class="ins-sm">${txt?`<div class="ins-1" title="${esc(txt)}">${esc(txt)}</div>`:""}${r.required?`<div class="sub2 ins-1" title="${esc(r.required)}">المطلوب: ${esc(r.required)}</div>`:""}${!txt&&!r.required?"<span class='faint'>—</span>":""}${state.insFilter.status==="__done"&&state.canWrite?`<div><button type="button" class="btn sm ghost unarch" data-unarch-ins="${esc(r.id)}">${ico("undo")}رجوع للجارية</button></div>`:""}</td></tr>`; }).join("")
-    }</tbody><tfoot><tr><td colspan="5">الإجمالي</td><td class="n">${money(totDue)}</td><td colspan="2"></td></tr></tfoot>`;
-  }
+        <td class="ins-sm">${r.required?`<div class="ins-1" title="${esc(r.required)}">${esc(r.required)}</div>`:"<span class='faint'>—</span>"}${state.insFilter.status==="__done"&&state.canWrite?`<div><button type="button" class="btn sm ghost unarch" data-unarch-ins="${esc(r.id)}">${ico("undo")}رجوع للجارية</button></div>`:""}</td></tr>`; } }
+function insAfterRender(){
   const sugg = state.invoices.filter(v=>calc(v).insLabel==="لم يتم استخراج الشهادة" && !insForInv(v.id)).sort((a,b)=>num(b.order)-num(a.order));
   $("#insSuggestP").hidden = !sugg.length;
   const sAll = state.insSugAll, shownS = sAll ? sugg : sugg.slice(0,6);
@@ -6095,12 +6128,12 @@ function insDialog(r, preId){
         <div class="f"><label for="nInvSel">المستخلص الأصلي المربوط بالملف</label><select id="nInvSel"></select></div>
         <div class="f"><label for="nRaiseSel">مستخلص رد التعلية</label><select id="nRaiseSel"></select></div>
         <div class="f"><label for="nFile">رقم ملف التأمينات (CS) <small class="faint">واحد للمشروع</small></label><input id="nFile" value="${esc(d.fileNo||"")}" autocomplete="off" placeholder="بيتسجل مرة واحدة على المشروع"><small class="hint" id="nFileHint" hidden>ملف التأمينات مفتوح على المشروع. لتعديل الرقم افتح بيانات المشروع.</small></div>
-        <div class="f"><label for="nStatus">الحالة</label><select id="nStatus">${opts(uniq([...(cfg.insStatuses||[]), d.status]), d.status, "اختر الحالة")}</select></div>
+        <div class="f"><label for="nStatus">الحالة <i class="ins-dot" id="nStDot" style="--sc:${insMeta(d.status).c}"></i></label><select id="nStatus">${opts(uniq([...(cfg.insStatuses||[]), d.status]), d.status, "اختر الحالة")}</select></div>
         ${fld("nDue","المبلغ المطلوب دفعه",d.amountDue,"number")}
         <label class="chk rdy-chk"><input type="checkbox" id="nPayReady" ${d.payReady?"checked":""}> جاهز فعليًا للدفع <small class="faint">(المبلغ نهائي ومطلوب دفعه دلوقتي)</small></label>
         <div class="f"><label for="nOwnerF">مسؤول المتابعة</label><input id="nOwnerF" list="dlOwners" value="${esc(d.owner||"")}" placeholder="مثال: أ / فلان"><datalist id="dlOwners">${uniq(state.ins.map(x=>x.owner)).map(x=>`<option value="${esc(x)}">`).join("")}</datalist></div>
         ${fld("nNext","موعد المتابعة التالية",d.nextDate,"date")}
-        <div class="f wide"><label for="nStatusText">الوضع الحالي</label><textarea id="nStatusText" placeholder="اكتب الوضع الحالي للملف بالتفصيل">${esc(d.statusText||"")}</textarea></div>
+        <div class="f wide"><label for="nStatusText">تفاصيل الوضع <small class="faint">(اختياري — بيظهر تحت الحالة؛ اكتب بس اللي مش واضح من الحالة)</small></label><textarea id="nStatusText" placeholder="مثال: لم يتم خصم الضريبة من المستخلص — مطلوب تسوية الملف">${esc(d.statusText||"")}</textarea></div>
         <div class="f wide"><label for="nReq">المطلوب</label><textarea id="nReq" placeholder="اكتب الخطوة المطلوبة والمسؤول عنها">${esc(d.required||"")}</textarea></div>
       </div>
       <div class="icalc">
@@ -6773,6 +6806,7 @@ $("#insSuggest").addEventListener("click", e=>{ if(e.target.closest("#insSugTogg
 $("#mpView").onclick=e=>{ const b=e.target.closest("[data-v]"); if(!b) return; state.mpView=b.dataset.v; memo.clear(); renderMp(); };
 ["#mpSearch","#mpStatusF","#mpCo","#mpDept","#mpSort"].forEach(x=>$(x).addEventListener("input",()=>{ memo.clear(); renderMp(); }));
 $("#insView").onclick=e=>{ const b=e.target.closest("[data-v]"); if(!b) return; state.insFilter.status=b.dataset.v; memo.clear(); renderIns(); };
+document.addEventListener("change", e=>{ if(e.target.id==="nStatus"){ const d=document.getElementById("nStDot"); if(d) d.style.setProperty("--sc", insMeta(e.target.value).c); } });
 $("#nStatusF").onchange=e=>{ state.insFilter.status = e.target.value; memo.clear(); renderIns(); };
 $("#satXlsx").onclick=exportSatXlsx; $("#satHtml").onclick=exportSatHtml; $("#mpXlsx").onclick=exportMpXlsx; $("#mpHtml").onclick=exportMpHtml; $("#mpNew").onclick=()=>mpDialog(null);
 $("#mpParams").onclick=()=>settingsDialog();
