@@ -7536,7 +7536,7 @@ $("#btnBell").onclick=e=>{ e.stopPropagation(); bellOpen(e.currentTarget); }; $(
 const REM_REP=[["","مرة واحدة"],["month","كل شهر"],["q","كل 3 شهور"],["half","كل 6 شهور"],["year","كل سنة"]], REM_M={month:1,q:3,half:6,year:12};
 const REM_LEAD=[[0,"يوم الميعاد نفسه"],[1,"قبلها بيوم"],[3,"قبلها بـ 3 أيام"],[7,"قبلها بأسبوع"],[14,"قبلها بأسبوعين"],[30,"قبلها بشهر"]];
 const remLab = k => (REM_REP.find(x=>x[0]===(k||""))||REM_REP[0])[1];
-function addMonths(d,n){ const [y,m,dd]=d.split("-").map(Number); const t=new Date(Date.UTC(y,m-1+n,1)); const last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate(); t.setUTCDate(Math.min(dd,last)); return t.toISOString().slice(0,10); }
+function addMonths(d,n,day){ const [y,m,d0]=d.split("-").map(Number), dd=day||d0; const t=new Date(Date.UTC(y,m-1+n,1)); const last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate(); t.setUTCDate(Math.min(dd,last)); return t.toISOString().slice(0,10); }
 const remLead = r => has(r.lead) ? num(r.lead) : 7;
 const remSt = r => { const d=r.date?dayDiff(today(),r.date):null, snz=r.snooze&&r.snooze>today(); return {d, due:!r.done && d!=null && d<=remLead(r) && !snz, over:d!=null&&d<0, snz}; };
 const remDue = () => (state.rem||[]).filter(r=>remSt(r).due).sort((a,b)=>(a.date>b.date?1:-1));
@@ -7594,7 +7594,7 @@ function remDialog(r0){
       const title=val("rTitle").trim(), date=val("rDate");
       if(!title){ toast("اكتب عنوان التذكير"); return; } if(!date){ toast("اختار الميعاد"); return; }
       const c=val("rContract").trim(), p=c?projByNo(c):null; if(c && !p){ toast("رقم العقد مش موجود"); return; }
-      const data={...stripId(r), title, date, repeat:val("rRep"), lead:+val("rLead"), projectId:p?.id||"", note:val("rNote").trim(), snooze: r0&&date!==r0.date ? "" : (r.snooze||""), updatedAt:new Date().toISOString(), updatedBy:myId||""};
+      const data={...stripId(r), title, date, repeat:val("rRep"), lead:+val("rLead"), projectId:p?.id||"", note:val("rNote").trim(), snooze: r0&&date!==r0.date ? "" : (r.snooze||""), day: r0&&date===r0.date ? (r.day||0) : 0, updatedAt:new Date().toISOString(), updatedBy:myId||""};
       if(!r0){ data.createdAt=data.updatedAt; data.createdBy=myId||""; data.done=false; }
       const ref = r0 ? db.collection("reminders").doc(r0.id) : db.collection("reminders").doc();
       if(await save(ref, r0 ? rebase(state.rem||[], r0.id, r0, data) : data)){ dlg.close(); toast(r0?"اتحفظ التذكير":`اتضاف التذكير — هينبّهك من ${dmy(addDays(date,-data.lead))}`);
@@ -7603,8 +7603,8 @@ function remDialog(r0){
 }
 async function remDone(r){
   const ref=db.collection("reminders").doc(r.id), cap={list:[]}, T=today(); undoAdd(cap, ref);
-  let data; if(r.repeat && REM_M[r.repeat]){ let nx=addMonths(r.date, REM_M[r.repeat]); while(nx<=T) nx=addMonths(nx, REM_M[r.repeat]);
-    data={...stripId(r), date:nx, snooze:"", doneLog:[...(r.doneLog||[]), {date:T, for:r.date, by:myId||""}]}; }
+  let data; if(r.repeat && REM_M[r.repeat]){ const day=r.day||+r.date.slice(8), k=REM_M[r.repeat]; let i=1, nx=addMonths(r.date,k,day); while(nx<=T) nx=addMonths(r.date,k*++i,day);
+    data={...stripId(r), date:nx, day, snooze:"", doneLog:[...(r.doneLog||[]), {date:T, for:r.date, by:myId||""}]}; }
   else data={...stripId(r), done:true, doneDate:T, snooze:"", doneLog:[...(r.doneLog||[]), {date:T, for:r.date, by:myId||""}]};
   data.updatedAt=new Date().toISOString(); data.updatedBy=myId||"";
   if(await save(ref, data)){ if(!cap.bad&&cap.list.length) undoNext={list:cap.list,at:Date.now()};
@@ -7776,7 +7776,7 @@ async function projShareImage(p){
 document.addEventListener("click", async e=>{ const b=e.target.closest("[data-pjshare]"); if(!b) return; e.preventDefault(); e.stopPropagation(); const p=proj(b.dataset.pjshare); if(!p) return;
   const blob=await projShareImage(p); shareImgDialog(blob, `مشروع-${(p.shortName||p.name||"").slice(0,30).replace(/[\\/:*?"<>|]/g,"")}.png`, pName(p,true)); }, true);
 /* ===== حسابي + الاختصارات + الجديد في البرنامج ===== */
-const APP_VER="2026.12.03";
+const APP_VER = "2026.12.05";
 const CHANGELOG=[
   ["2026.12.03","تقارير بشكل جديد",["صفحة «التذكيرات»: اكتب أي ميعاد (مرة واحدة أو كل شهر / 3 شهور / 6 شهور / سنة) — بيظهر في الجرس والرئيسية قبلها، وزرار «تم» بينقله للميعاد الجاي لوحده.","تقرير التأمينات وتقرير ما بعد الختامي وتقرير القوة العاملة بقوا بنفس شكل تقرير الكشف: لوجو، أرقام فوق، توزيع، وترقيم صفحات وتوقيعات.","القوة العاملة: المستخلص اللي اتسدد بيظهر جنبه زرار «تم استخراج الشهادة» — دوسة واحدة ويروح للأرشيف."]],
   ["2026.12.02","مراجعة القوة العاملة والمزامنة",["«المسدد سابقًا» في القوة العاملة بقى بيمشي برقم المستخلص، وبيخصم بس اللي اتسدد أو طلعت شهادته — وفي الحاسبة اختيار «خصم المسدد سابقًا».","صفحة القوة العاملة: نسخة للطباعة / PDF، وفلتر الشركة والإدارة والترتيب.","شريط التحديد في القوة العاملة بيعرض سداد القوة العاملة والشهادة وجاهز للدفع.","التراجع بقى بيرجّع الإجراء الجماعي كله مرة واحدة.","خانة «رابط المرفقات» في المستخلص (لينك Drive أو مسار فولدر الشبكة).","التحديث اللحظي بيرجع لوحده لما النت يرجع، ولو تعديلين اتدمجوا بيقولك أنهي مستخلص وأنهي خانة."]],
