@@ -2891,7 +2891,12 @@ button.qattn{font:inherit;font-size:.84rem;font-weight:600;padding:7px 12px;curs
 .ws-g label{display:flex;flex-direction:column;gap:3px;font-size:.78rem;color:var(--muted)}
 .ws-g input{height:34px;text-align:center}
 @media (max-width:820px){ .mat-p .hd .r{margin-inline-start:0;width:100%} .mat-p .hd .r .btn{flex:1;justify-content:center} }
+/* الخامات والتغطية الضريبية: قسمين في صفحة واحدة */
+.mat-sub{display:flex;flex-direction:column;gap:16px}
+.mat-main{align-self:flex-start} .mat-main button{padding:8px 16px;font-size:.88rem;display:inline-flex;gap:6px;align-items:center} .mat-main svg.i{width:16px;height:16px}
+.tl-g{display:contents} .tl-g[hidden]{display:none}
 /* التغطية الضريبية */
+.tx-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .tx-co button{padding:8px 16px;font-size:.88rem} .tx-yr{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted)} .tx-yr select{height:36px;padding-block:0;min-width:120px}
 .tx-t td,.tx-t th{white-space:nowrap}
 .tx-t td.buy{background:color-mix(in srgb,var(--accent) 7%,transparent)} .tx-t td.buy b{color:var(--accent)} .tx-t .bh{display:block;font-size:.7rem;color:var(--faint)}
 .tx-t tr.tx-over td:first-child{box-shadow:inset -3px 0 0 var(--bad,#c0392b)}
@@ -3110,9 +3115,8 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
       <div class="sect">البيانات</div>
       <button data-tab="dq" title="جودة البيانات" hidden><svg class="i"><use href="#i-dq"/></svg><span class="lbl">جودة البيانات</span><span class="cnt" id="cDq">0</span><span class="alrt" id="aDq" hidden title="تنبيهات مهمة">0</span></button>
       <button data-tab="inv" title="سجل المستخلصات"><svg class="i"><use href="#i-list"/></svg><span class="lbl">سجل المستخلصات</span><span class="cnt" id="cInv">0</span></button>
-      <button data-tab="mat" title="تحليل الخامات"><svg class="i"><use href="#i-box"/></svg><span class="lbl">تحليل الخامات</span><span class="cnt" id="cMat">0</span></button>
+      <button data-tab="mat" title="الخامات والتغطية الضريبية"><svg class="i"><use href="#i-box"/></svg><span class="lbl">الخامات والضرائب</span><span class="cnt" id="cMat">0</span></button>
       <button data-tab="proj" title="المشاريع"><svg class="i"><use href="#i-bld"/></svg><span class="lbl">المشاريع</span><span class="cnt" id="cProj">0</span></button>
-      <button data-tab="tax" title="التغطية الضريبية"><svg class="i"><use href="#i-doc"/></svg><span class="lbl">التغطية الضريبية</span></button>
       <div class="sect">الشهادات والمستحقات</div>
       <button data-tab="ins" title="التأمينات الاجتماعية"><svg class="i"><use href="#i-shield"/></svg><span class="lbl">التأمينات الاجتماعية</span><span class="cnt" id="cIns">0</span><span class="alrt" id="aIns" hidden title="متابعات تجاوزت موعدها">0</span></button>
       <button data-tab="mp" title="القوة العاملة"><svg class="i"><use href="#i-users"/></svg><span class="lbl">القوة العاملة</span><span class="cnt" id="cMp">0</span></button>
@@ -3338,19 +3342,19 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
       <section class="panel"><div class="hd"><h2>المستخلصات المصروفة</h2><span class="muted" id="plCount"></span></div><div class="tscroll"><table class="dt" id="plTable"></table></div></section>
       <p class="hint">«إلغاء الصرف» بيرجّع المستخلص «لم يُصرف» ويرجّعه لكشف المتابعة، وبيتسجل في سجل النشاط. اضغط مرتين للتأكيد، وتقدر تتراجع بعدها من الرسالة اللي تحت.</p>
     </div>
-    <div id="v-tax" style="display:flex;flex-direction:column;gap:16px" hidden>
-      <div class="ph"><div><h1>التغطية الضريبية</h1><div class="sub">ضريبة المستخلصات اللي اخترتها قصاد فواتير الشراء الضريبية — اشتريت إيه وبكام، ولسه محتاج كام، لكل شركة</div></div>
-        <div class="tools"><button class="btn" id="taxXlsx"><svg class="i"><use href="#i-dl"/></svg>Excel</button><button class="btn" id="taxImp"><svg class="i"><use href="#i-dl"/></svg>استيراد تقرير المحاسب</button><button class="btn primary" id="taxPick"><svg class="i"><use href="#i-plus"/></svg>اختيار مستخلصات</button></div></div>
-      <div class="fbar"><div class="seg" id="taxCo" role="tablist" aria-label="الشركة"></div><label class="fi"><span>السنة</span><select id="taxYr"></select></label></div>
+    <div id="v-mat" style="display:flex;flex-direction:column;gap:16px" hidden>
+      <div class="ph"><div><h1>الخامات والتغطية الضريبية</h1><div class="sub">فواتير الشراء الضريبية اللي بتغطي ضريبة المستخلصات لكل شركة — والخامات اللي الشغل يبرّرها من تحليل بنود المستخلصات</div></div>
+        <div class="tools"><span id="matTools" class="tl-g"><button class="btn" id="matXlsx"><svg class="i"><use href="#i-dl"/></svg>Excel</button><button class="btn" id="matRates"><svg class="i"><use href="#i-gear"/></svg>جدول المعدلات والأسعار</button><button class="btn primary" id="matNew"><svg class="i"><use href="#i-plus"/></svg>تحليل مستخلص</button></span><span id="taxTools" class="tl-g"><button class="btn" id="taxXlsx"><svg class="i"><use href="#i-dl"/></svg>Excel</button><button class="btn" id="taxImp"><svg class="i"><use href="#i-dl"/></svg>استيراد تقرير المحاسب</button><button class="btn primary" id="taxPick"><svg class="i"><use href="#i-plus"/></svg>اختيار مستخلصات</button></span></div></div>
+      <div class="seg mat-main" id="matMain" role="tablist" aria-label="القسم"><button type="button" data-m="tax"><svg class="i"><use href="#i-doc"/></svg>التغطية الضريبية</button><button type="button" data-m="an"><svg class="i"><use href="#i-box"/></svg>تحليل الخامات</button></div>
+      <div id="matTax" class="mat-sub">
+      <div class="tx-top"><div class="seg tx-co" id="taxCo" role="tablist" aria-label="الشركة"></div><label class="tx-yr"><span>السنة</span><select id="taxYr" class="cell"></select></label></div>
       <div class="kpis" id="taxKpis"></div>
       <section class="panel"><div class="hd"><h2>خطة الشراء المقترحة</h2><span class="muted small">من الخامات اللي الشغل يبرّرها</span></div><div class="bd" id="taxPlan"></div></section>
       <section class="panel"><div class="hd"><h2>شهر بشهر</h2></div><div class="bd" id="taxMonths"></div></section>
       <section class="panel"><div class="hd"><h2>المستخلصات الداخلة في الحساب</h2><span class="muted" id="taxSelN"></span></div><div class="bd" id="taxSel"></div></section>
       <section class="panel"><div class="hd"><h2>فواتير الشراء</h2><span class="muted" id="taxPurN"></span></div><div class="bd" id="taxPur"></div></section>
-    </div>
-    <div id="v-mat" style="display:flex;flex-direction:column;gap:16px" hidden>
-      <div class="ph"><div><h1>تحليل الخامات</h1><div class="sub">الخامات لكل مشروع: اللي اتنفّذ، واحتياج آخر فترة، والمتبقي والمطلوب شراؤه لإنهاء العقد — بجدول معدلات موحد</div></div>
-        <div class="tools"><button class="btn" id="matXlsx"><svg class="i"><use href="#i-dl"/></svg>Excel</button><button class="btn" id="matRates"><svg class="i"><use href="#i-gear"/></svg>جدول المعدلات والأسعار</button><button class="btn primary" id="matNew"><svg class="i"><use href="#i-plus"/></svg>تحليل مستخلص</button></div></div>
+      </div>
+      <div id="matAn" class="mat-sub">
       <div class="kpis" id="matKpis"></div>
       <div class="fbar" id="matFbar">
         <input id="matQ" type="search" placeholder="ابحث باسم المشروع أو رقم العقد أو المستخلص أو البند…" aria-label="بحث">
@@ -3360,6 +3364,7 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
       <div class="mat-bar"><div class="seg" id="matView" role="tablist" aria-label="طريقة العرض"></div><span class="muted small" id="matCount"></span><span style="flex:1"></span><button class="btn sm" id="matBuyAll"><svg class="i"><use href="#i-print"/></svg>طلب خامات لكل المشاريع</button></div>
       <div id="matList"></div>
       <p class="hint">كل مشروع بيتحسب من <b>آخر جاري متحلل</b> بس (لأن الكميات تراكمية) — فمفيش خامات بتتعد مرتين. «آخر فترة» = الفرق بين آخر جاريين. «المتبقي» = كمية العقد − المنفّذ، و«المطلوب شراؤه» = المتبقي + نسبة الهالك من «جدول المعدلات». الخامة = الكمية × معدل نوع البند؛ ولو البند خرسانة جاهزة، الأسمنت والرمل والسن ما بيتحسبوش ويتحسب بدلهم م³ خرسانة جاهزة.</p>
+      </div>
     </div>
     <div id="v-mp" style="display:flex;flex-direction:column;gap:16px" hidden>
       <div class="ph"><div><h1>القوة العاملة</h1><div class="sub">كل سطر مربوط بمستخلص مسجل — تقدير مبالغ صندوق العمالة غير المنتظمة وشهادة القوة العاملة</div></div>
@@ -3838,7 +3843,7 @@ function render(){
   memo.clear();
   $("#brandSub").textContent = (state.cfg.title||"").replace(/^كشف متابعة المستخلصات الجارية\s*[–-]?\s*/,"") || "كشف المتابعة";
   $("#footDate").textContent = `آخر تحديث ${dmy(today())}`;
-  ["home","sat","act","dq","moves","paylog","rem","inv","proj","ins","co","mp","mat","tax"].forEach(t => { $("#v-"+t).hidden = state.tab!==t; });
+  ["home","sat","act","dq","moves","paylog","rem","inv","proj","ins","co","mp","mat"].forEach(t => { $("#v-"+t).hidden = state.tab!==t; });
   document.querySelectorAll(".nav button").forEach(b => { if(b.dataset.tab===state.tab) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); });
   { const nb=document.querySelector(`.nav button[data-tab="${state.tab}"] .lbl`); $("#mbPage").textContent = nb ? nb.textContent : ""; }
   navInd(); rtTabSync(); bellCount(); window.tbSync?.();
@@ -3854,7 +3859,7 @@ function render(){
   $("#dlContracts").innerHTML = state.projects.filter(p=>realId(p.contractNo)).map(p=>`<option value="${esc(p.contractNo)}">${esc(pName(p,true))}</option>`).join("");
   // السرعة: بنرسم الصفحة المفتوحة بس، والباقي بيترسم لما تفتحه (render بتتنده مع كل تغيير صفحة)
   { const dn=remDue().length; $("#cRem").textContent=(state.rem||[]).filter(r=>!r.done).length; $("#aRem").hidden=!dn; $("#aRem").textContent=dn; }
-  const R={rem:renderRem, home:renderHome, sat:renderSat, act:renderAct, dq:renderDq, moves:renderMoves, paylog:renderPaylog, mat:renderMat, tax:renderTax, inv:renderInv, proj:renderProj, ins:renderIns, co:renderCo, mp:renderMp};
+  const R={rem:renderRem, home:renderHome, sat:renderSat, act:renderAct, dq:renderDq, moves:renderMoves, paylog:renderPaylog, mat:renderMat, inv:renderInv, proj:renderProj, ins:renderIns, co:renderCo, mp:renderMp};
   (R[state.tab]||renderHome)();
   if(state.tab==="home") remHome();
   if(state.tab!=="act") renderAct();   // بيحدّث عداد «حركات النهارده» بس
@@ -4533,7 +4538,7 @@ function openDlg({title, sub, body, foot, onSubmit, onMount, remake, key, tabs})
 }
 function dlgAnim(cls){ if(RM||!cls) return; form.classList.remove("dlg-push","dlg-pop"); void form.offsetWidth; form.classList.add(cls); setTimeout(()=>form.classList.remove(cls),200); }
 /* ===== لينك لكل صفحة وكل مستخلص/مشروع/ملف: #/sat أو #/inv/ID — وزرار الرجوع (المتصفح أو الموبايل) بيقفل النافذة ===== */
-const RT_TABS=["home","sat","act","dq","moves","paylog","rem","inv","proj","ins","co","mp","mat","tax"], RT_KINDS={inv:"inv",proj:"proj",ins:"ins",mat:"matan"};
+const RT_TABS=["home","sat","act","dq","moves","paylog","rem","inv","proj","ins","co","mp","mat"], RT_KINDS={inv:"inv",proj:"proj",ins:"ins",mat:"matan"};
 let rtTab="", rtSkip=false, rtClosing=false, rtPending=null;
 const rtUrl = h => location.pathname+location.search+h;
 function dlgHash(k){ const m=/^(inv|proj|ins|mat):(.+)$/.exec(k||""); return m?`#/${RT_KINDS[m[1]]}/${encodeURIComponent(m[2])}`:""; }
@@ -7165,6 +7170,9 @@ function matLines(sets){ const lib=matLib(), out=[], pick=(t,k,g)=> !t ? null : 
     [...gs.entries()].sort((a,b)=>(a[0]||9999)-(b[0]||9999)).forEach(([c,o])=>{ const row={k,l:rmLab(o.g),u,g:c,price:o.price}; Object.entries(sets).forEach(([n,t])=>row[n]=pick(t,k,c)); out.push(row); }); });
   return out; }
 function renderMat(){
+  const mm=state.matMain||"tax"; $("#matMain").querySelectorAll("[data-m]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===mm)));
+  $("#matTax").hidden=mm!=="tax"; $("#matAn").hidden=mm!=="an"; $("#taxTools").hidden=mm!=="tax"; $("#matTools").hidden=mm!=="an";
+  if(mm==="tax"){ renderTax(); return; }
   const lib=matLib(), all=state.matan||[], cur=`<small>${esc(state.cfg.currency||"")}</small>`;
   { const ps=uniq(all.map(a=>(state.invoices.find(x=>x.id===a.invoiceId)||{}).projectId||a.projectId).filter(Boolean)), sel=$("#matProj"), cv=sel.value;
     sel.innerHTML=`<option value="">الكل</option>`+ps.map(id=>`<option value="${esc(id)}" ${id===cv?"selected":""}>${esc(pName(proj(id)||{},true))}</option>`).join("");
@@ -7945,7 +7953,7 @@ function taxOut(co, yr){ return (state.taxsel||[]).map(t=>{ const v=state.invoic
 function taxIn(co, yr){ return (state.purch||[]).filter(x=>x.company===co && taxInYr(x.date,yr)).map(x=>{ const val=num(x.value), vat=has(x.vat)&&x.vat!==""?num(x.vat):val*TAX_IN/100; return {...x, val, vatV:vat}; }).sort((a,b)=>(b.date||"").localeCompare(a.date||"")); }
 /* المبرَّر من الشغل: آخر جاري متحلل لكل مشروع تبع الشركة */
 function taxJustified(co){ const t=Object.fromEntries(MAT_KEYS.map(([k])=>[k,0])); let n=0; matProjects().forEach(r=>{ if((r.k?.company||r.p.company)!==co) return; n++; MAT_KEYS.forEach(([k])=>t[k]+=r.exec.tot[k]); }); return {t,n}; }
-function renderTax(){ if(state.tab!=="tax") return;
+function renderTax(){ if(state.tab!=="mat" || (state.matMain||"tax")!=="tax") return;
   const {cos,co,yr}=taxState(), lib=matLib(), cur=`<small>${esc(state.cfg.currency||"")}</small>`, w=state.canWrite;
   $("#taxCo").innerHTML=cos.map(c=>`<button type="button" data-co="${esc(c)}" aria-pressed="${c===co}">${esc(coShort(c))}</button>`).join("");
   { const ys=uniq([...(state.taxsel||[]).map(t=>String(t.period||"").slice(0,4)),...(state.purch||[]).map(p=>String(p.date||"").slice(0,4)),"2026"]).filter(y=>/^\d{4}$/.test(y)).sort().reverse();
@@ -7965,7 +7973,7 @@ function renderTax(){ if(state.tab!=="tax") return;
   const rows=MAT_KEYS.map(([k,l,u])=>{ const pr=k==="rmx"?rmP:num((lib.prices||{})[k]), j=J.t[k], b=bought[k], room=Math.max(0,j-b); return {k,l,u,pr,j,b,room,rv:room*pr}; }).filter(r=>r.j>0||r.b>0);
   const RV=rows.reduce((a,r)=>a+r.rv,0), use=Math.min(need,RV); rows.forEach(r=>{ r.sv = RV>0 ? use*r.rv/RV : 0; r.sq = r.pr>0 ? r.sv/r.pr : 0; });
   const rest=need-use;
-  $("#taxPlan").innerHTML = !J.n ? `<div class="empty">${ico("box")}<div>مفيش تحليل خامات لمشاريع ${esc(coShort(co))} لسه — حلّل المستخلصات من «تحليل الخامات» عشان البرنامج يعرف الخامات اللي الشغل يبرّرها ويقترح عليك تشتري إيه.</div></div>`
+  $("#taxPlan").innerHTML = !J.n ? `<div class="empty">${ico("box")}<div>مفيش تحليل خامات لمشاريع ${esc(coShort(co))} لسه — حلّل المستخلصات من «تحليل الخامات» عشان البرنامج يعرف الخامات اللي الشغل يبرّرها ويقترح عليك تشتري إيه.<div style="margin-top:10px"><button type="button" class="btn sm" data-gom="an">${ico("box")}روح لتحليل الخامات</button></div></div></div>`
     : `<div class="tscroll"><table class="dt tx-t"><thead><tr><th>الخامة</th><th class="n">مبرَّر من الشغل</th><th class="n">اتشترى</th><th class="n">الباقي المبرَّر</th><th class="n">مقترح تشتريه</th><th class="n">القيمة قبل الضريبة</th></tr></thead><tbody>
       ${rows.map(r=>`<tr class="${r.b>r.j?"tx-over":""}"><td><b>${esc(r.l)}</b> <small class="faint">(${esc(r.u)})</small>${r.b>r.j?`<div class="bad-t small">${ico("warn")} المشتري أكتر من اللي الشغل يبرّره</div>`:""}</td><td class="n" data-label="مبرَّر من الشغل">${mfmt(r.j)}</td><td class="n" data-label="اتشترى">${mfmt(r.b)}</td><td class="n" data-label="الباقي المبرَّر">${mfmt(r.room)}</td><td class="n buy" data-label="مقترح تشتريه"><b>${mfmt(r.sq)}</b><span class="bh">${buyHint(r.k,r.sq)}</span></td><td class="n" data-label="القيمة">${r.sv?fmt(r.sv):"—"}</td></tr>`).join("")}
       </tbody><tfoot><tr><td>الإجمالي</td><td></td><td></td><td class="n" data-label="قيمة الباقي المبرَّر">${fmt(RV)}</td><td></td><td class="n" data-label="المقترح">${fmt(use)}</td></tr></tfoot></table></div>
@@ -8070,17 +8078,20 @@ $("#taxYr").addEventListener("change",e=>{ state.taxYr=e.target.value; try{ loca
 $("#taxPick").onclick=()=>{ if(state.canWrite) taxPickDialog(); };
 $("#taxImp").onclick=()=>{ if(state.canWrite) taxImportDialog(); };
 $("#taxXlsx").onclick=exportTaxXlsx;
-$("#v-tax").addEventListener("change", async e=>{ const f=e.target.dataset.tsf; if(f){ const id=e.target.closest("[data-tsid]").dataset.tsid, t=(state.taxsel||[]).find(x=>x.invoiceId===id); if(!t) return;
+$("#matTax").addEventListener("change", async e=>{ const f=e.target.dataset.tsf; if(f){ const id=e.target.closest("[data-tsid]").dataset.tsid, t=(state.taxsel||[]).find(x=>x.invoiceId===id); if(!t) return;
     const v = f==="rate" ? num(e.target.value) : e.target.value; if(f==="rate" && !(v>0)){ toast("اكتب نسبة صحيحة"); renderTax(); return; }
     if(await save(db.collection("taxsel").doc(id), {...stripId(t), [f]:v, updatedAt:new Date().toISOString(), updatedBy:myId||""})) toast("اتحفظ"); return; }
   const pc=e.target.dataset.pcat; if(pc){ const x=(state.purch||[]).find(p=>p.id===pc); if(x && await save(db.collection("purch").doc(pc), {...stripId(x), cat:e.target.value, updatedAt:new Date().toISOString(), updatedBy:myId||""})) toast(`اتغيّر النوع لـ «${taxCatL(e.target.value)}»`); } });
-$("#v-tax").addEventListener("click", e=>{ const d=e.target.closest("[data-tsdel]"); if(d){ const id=d.dataset.tsdel; confirmBtn(d,"تاني؟",async()=>{ await delRef(db.collection("taxsel").doc(id)); toast("اتشال من الحساب"); }); return; }
+$("#matTax").addEventListener("click", e=>{ const d=e.target.closest("[data-tsdel]"); if(d){ const id=d.dataset.tsdel; confirmBtn(d,"تاني؟",async()=>{ await delRef(db.collection("taxsel").doc(id)); toast("اتشال من الحساب"); }); return; }
   const p=e.target.closest("[data-pdel]"); if(p){ const id=p.dataset.pdel; confirmBtn(p,"تاني؟",async()=>{ await delRef(db.collection("purch").doc(id)); toast("اتمسح سطر الشراء"); }); return; }
+  const gm=e.target.closest("[data-gom]"); if(gm){ state.matMain=gm.dataset.gom; try{ localStorage.setItem("matMain",state.matMain); }catch{} renderMat(); scrollTo({top:0,behavior:"smooth"}); return; }
   if(e.target.closest("#taxPurMore")){ state.taxPurAll=true; renderTax(); } });
+$("#matMain").addEventListener("click",e=>{ const b=e.target.closest("[data-m]"); if(!b) return; state.matMain=b.dataset.m; try{ localStorage.setItem("matMain",state.matMain); }catch{} renderMat(); });
+try{ const m=localStorage.getItem("matMain"); if(m==="tax"||m==="an") state.matMain=m; }catch{}
 try{ const c=localStorage.getItem("taxCo"); if(c) state.taxCo=c; const y=localStorage.getItem("taxYr"); if(y!=null) state.taxYr=y; }catch{}
 
 const CHANGELOG=[
-  ["2026.12.07","التغطية الضريبية وتحليل الخامات بالمشروع",["صفحة جديدة «التغطية الضريبية» لكل شركة: اختار المستخلصات اللي بتشتري لها فواتير (بنسبة الضريبة وشهر الإيراد اللي تحددهم)، واستورد تقرير المحاسب — والبرنامج يحسب ضريبة المستخلصات وضريبة المشتريات والباقي، والمشتريات المطلوبة قبل الضريبة، شهر بشهر.","خطة شراء مقترحة: الباقي بيتوزع على الخامات اللي الشغل يبرّرها من تحليل الخامات (الأسمنت بالطن والشكارة، الحديد بالطن…)، مع تنبيه لو المشتري من خامة أكتر من اللي الشغل يبرّره.","تحليل الخامات بقى بالمشروع: كل مشروع بيتحسب من آخر جاري بس (الكميات تراكمية) فمفيش خامات بتتعد مرتين، ومعاه «آخر فترة» = الفرق بين آخر جاريين.","«كمية العقد» لكل بند (اكتبها أو الصق المقايسة بالكود) ← البرنامج يطلّع المتبقي والمطلوب شراؤه لإنهاء العقد شامل الهالك — والأسمنت بالشكارة والطوب بالعدد.","نسب الهالك لكل خامة في «جدول المعدلات»، و«قائمة المشتريات المجمعة» لكل المشاريع، وزرار «طلب خامات» يطلّع ورقة للطباعة / PDF.","تحليل الجاري الجديد بينقل البنود وأنواعها من اللي قبله لوحده — تحدّث الكميات بس، ولو عندك عمودين كود/كمية الصقهم مرة واحدة."]],
+  ["2026.12.07","الخامات والتغطية الضريبية",["صفحة «تحليل الخامات» بقت «الخامات والتغطية الضريبية» وفيها قسمين. قسم «التغطية الضريبية» لكل شركة: اختار المستخلصات اللي بتشتري لها فواتير (بنسبة الضريبة وشهر الإيراد اللي تحددهم)، واستورد تقرير المحاسب — والبرنامج يحسب ضريبة المستخلصات وضريبة المشتريات والباقي، والمشتريات المطلوبة قبل الضريبة، شهر بشهر.","خطة شراء مقترحة: الباقي بيتوزع على الخامات اللي الشغل يبرّرها من تحليل الخامات (الأسمنت بالطن والشكارة، الحديد بالطن…)، مع تنبيه لو المشتري من خامة أكتر من اللي الشغل يبرّره.","تحليل الخامات بقى بالمشروع: كل مشروع بيتحسب من آخر جاري بس (الكميات تراكمية) فمفيش خامات بتتعد مرتين، ومعاه «آخر فترة» = الفرق بين آخر جاريين.","«كمية العقد» لكل بند (اكتبها أو الصق المقايسة بالكود) ← البرنامج يطلّع المتبقي والمطلوب شراؤه لإنهاء العقد شامل الهالك — والأسمنت بالشكارة والطوب بالعدد.","نسب الهالك لكل خامة في «جدول المعدلات»، و«قائمة المشتريات المجمعة» لكل المشاريع، وزرار «طلب خامات» يطلّع ورقة للطباعة / PDF.","تحليل الجاري الجديد بينقل البنود وأنواعها من اللي قبله لوحده — تحدّث الكميات بس، ولو عندك عمودين كود/كمية الصقهم مرة واحدة."]],
   ["2026.12.03","تقارير بشكل جديد",["صفحة «التذكيرات»: اكتب أي ميعاد (مرة واحدة أو كل شهر / 3 شهور / 6 شهور / سنة) — بيظهر في الجرس والرئيسية قبلها، وزرار «تم» بينقله للميعاد الجاي لوحده.","تقرير التأمينات وتقرير ما بعد الختامي وتقرير القوة العاملة بقوا بنفس شكل تقرير الكشف: لوجو، أرقام فوق، توزيع، وترقيم صفحات وتوقيعات.","القوة العاملة: المستخلص اللي اتسدد بيظهر جنبه زرار «تم استخراج الشهادة» — دوسة واحدة ويروح للأرشيف."]],
   ["2026.12.02","مراجعة القوة العاملة والمزامنة",["«المسدد سابقًا» في القوة العاملة بقى بيمشي برقم المستخلص، وبيخصم بس اللي اتسدد أو طلعت شهادته — وفي الحاسبة اختيار «خصم المسدد سابقًا».","صفحة القوة العاملة: نسخة للطباعة / PDF، وفلتر الشركة والإدارة والترتيب.","شريط التحديد في القوة العاملة بيعرض سداد القوة العاملة والشهادة وجاهز للدفع.","التراجع بقى بيرجّع الإجراء الجماعي كله مرة واحدة.","خانة «رابط المرفقات» في المستخلص (لينك Drive أو مسار فولدر الشبكة).","التحديث اللحظي بيرجع لوحده لما النت يرجع، ولو تعديلين اتدمجوا بيقولك أنهي مستخلص وأنهي خانة."]],
   ["2026.12.01","بطاقات وصور للواتساب",["البرنامج بيفتح من غير نت حتى لو آخر دخول كان من بدري — بالبيانات المحفوظة على الجهاز، والتعديلات بتتبعت أول ما النت يرجع.","القوة العاملة: تقدر تغيّر المستخلص المربوط، وفيه حاسبة زي التأمينات (الأساس · الضريبة · نسبة الأجور · نسبة القوة العاملة − المسدد سابقًا) وكل خاناتها بتتعدل وبتتحفظ على المستخلص.","تقرير كشف المتابعة (PDF) اتعمل من جديد: صفحة ملخص في الأول، أرقام كل كشف، التوزيع على الشركات، جدول أنضف بالأيام في المكان والمراحل كنقط، ترقيم صفحات، وخانات توقيع.","سجل المستخلصات بقى فيه عرض «بطاقات» جنب الجدول، وكل بطاقة عليها زرار «صورة» بيطلع صورة نضيفة للمستخلص تبعتها على الواتساب.","حدد كذا مستخلص ← «إرسال وطباعة» ← «صورة للواتساب (بطاقات)» = صورة واحدة فيها كلهم.","بطاقات المشاريع اتجددت: شريط فلوس العقد (اتصرف · لم يُصرف · المتبقي) وزرار «صورة» للمشروع ومستخلصاته.","نافذة المشروع أولها «الملخص المالي»: قيمة العقد، المنفذ، اللي اتصرف واللي لسه، المتبقي، الخامات، تطور التنفيذ مستخلص بمستخلص، والشهادات."]],
@@ -8169,7 +8180,7 @@ document.addEventListener("click",e=>{
   const pr=e.target.closest("[data-proj]"); if(pr){ const p=proj(pr.dataset.proj); if(p) projDialog(p); }
 });
 form.addEventListener("keydown",e=>{ if(e.key==="Enter" && e.target.matches("input")) e.preventDefault(); });
-try{ const t=localStorage.getItem("tab"); if(["home","sat","act","dq","moves","paylog","rem","inv","proj","ins","co","mp","mat","tax"].includes(t)) state.tab=t; const f=JSON.parse(localStorage.getItem("satFilter2")||"null"); state.dense=localStorage.getItem("dense")==="1"; state.sideMini=localStorage.getItem("sideMini")==="1"; const pv=localStorage.getItem("pView"); if(pv==="table"||pv==="cards") state.pView=pv; if(localStorage.getItem("iView")==="cards") state.iView="cards"; if(f) Object.assign(state.satFilter,f); }catch{}
+try{ const t=localStorage.getItem("tab"); if(["home","sat","act","dq","moves","paylog","rem","inv","proj","ins","co","mp","mat"].includes(t)) state.tab=t; const f=JSON.parse(localStorage.getItem("satFilter2")||"null"); state.dense=localStorage.getItem("dense")==="1"; state.sideMini=localStorage.getItem("sideMini")==="1"; const pv=localStorage.getItem("pView"); if(pv==="table"||pv==="cards") state.pView=pv; if(localStorage.getItem("iView")==="cards") state.iView="cards"; if(f) Object.assign(state.satFilter,f); }catch{}
 { const r=rtParse(location.hash); if(r.tab) state.tab=r.tab; else if(r.kind) rtPending=r; }
 applySide();
 render();
@@ -8195,8 +8206,8 @@ render();
   db.collection("insurance").onSnapshot(s=>{ state.ins=s.docs.map(x=>({id:x.id,...x.data()})); memo.clear(); render(); }, ()=>{});
   db.collection("matan").onSnapshot(s=>{ state.matan=s.docs.map(x=>({id:x.id,...x.data()})); memo.clear(); if(state.tab==="mat") renderMat(); { const c=$("#cMat"); if(c) c.textContent=state.matan.length; } }, ()=>{});
   db.collection("matlib").onSnapshot(s=>{ const d=s.docs.find(x=>x.id==="main"); state.matlib = d ? d.data() : null; memo.clear(); if(state.tab==="mat") renderMat(); }, ()=>{});
-  db.collection("taxsel").onSnapshot(s=>{ state.taxsel=s.docs.map(x=>({id:x.id,...x.data()})); if(state.tab==="tax") renderTax(); }, ()=>{});
-  db.collection("purch").onSnapshot(s=>{ state.purch=s.docs.map(x=>({id:x.id,...x.data()})); if(state.tab==="tax") renderTax(); }, ()=>{});
+  db.collection("taxsel").onSnapshot(s=>{ state.taxsel=s.docs.map(x=>({id:x.id,...x.data()})); if(state.tab==="mat") renderMat(); }, ()=>{});
+  db.collection("purch").onSnapshot(s=>{ state.purch=s.docs.map(x=>({id:x.id,...x.data()})); if(state.tab==="mat") renderMat(); }, ()=>{});
   db.collection("reminders").onSnapshot(s=>{ state.rem=s.docs.map(x=>({id:x.id,...x.data()})); render(); if(!$("#ntPop")?.hidden) bellPaint(); }, ()=>{});
   db.collection("closeout").onSnapshot(s=>{ state.closeout=s.docs.map(x=>({id:x.id,...x.data()})); memo.clear(); render(); }, ()=>{});
   db.collection("activity").orderBy("at","desc").limit(5000).onSnapshot(async s=>{ state.activity=s.docs.map(x=>({id:x.id,...x.data()})); await resolveNames(); memo.clear(); if(state.tab==="home") renderHome(); renderAct(); bellCount(); if(!$("#ntPop")?.hidden) bellPaint(); }, ()=>{});
