@@ -125,7 +125,7 @@ login = f'''
 css = '''<style>
 [hidden]{display:none!important}
 body.auth-out .app,body.auth-out .fab,body.auth-out .bulk,body.auth-out .toast{display:none!important}
-.login,.pwbox{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:radial-gradient(circle at 70% 20%,#1c2a6e 0,#0b1550 55%,#070d36 100%)}
+.login,.pwbox{position:fixed;inset:0;z-index:100;display:grid;place-items:safe center;overflow-y:auto;padding:16px;background:radial-gradient(circle at 70% 20%,#1c2a6e 0,#0b1550 55%,#070d36 100%)}
 .pwbox{background:rgba(5,10,30,.55)}
 .lg-card{width:min(400px,100%);background:var(--surface,#fff);color:var(--fg,#14222a);border-radius:18px;padding:28px 26px;display:flex;flex-direction:column;gap:8px;box-shadow:0 30px 80px rgba(0,0,0,.35)}
 .lg-logo{height:72px;width:auto;align-self:center;margin-bottom:4px}
