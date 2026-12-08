@@ -2850,9 +2850,9 @@ button.qattn{font:inherit;font-size:.84rem;font-weight:600;padding:7px 12px;curs
 .mi-l{display:flex;flex-direction:column;gap:8px}
 .mi{border:1px solid var(--line2);border-radius:12px;padding:8px;background:var(--surface)}
 .mi.bad{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
-.mi-g{display:grid;grid-template-columns:70px minmax(0,2.2fr) 110px 80px minmax(0,1.6fr) auto 32px;gap:6px;align-items:center}
+.mi-g{display:grid;grid-template-columns:70px minmax(0,2.2fr) 110px 80px minmax(0,1.6fr) 32px;gap:6px;align-items:center}
 .mi-g .cell{height:38px;box-sizing:border-box;width:100%}
-.mi-rm{white-space:nowrap;font-size:.8rem}
+#matTable caption.mat-nv{caption-side:bottom;text-align:start;padding:10px 14px;font-size:.8rem;color:var(--warn)} .mx-pick{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto} .mx-pk{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)} .mx-pk input{margin-top:3px;flex:none} .mx-pk span{display:flex;flex-direction:column;gap:2px} .mx-pk small{font-size:.74rem;color:var(--faint)}
 .mi-rmc{font:inherit;font-size:.76rem;padding:2px 6px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--fg);margin-inline-start:4px}
 .rm-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--rc);margin-inline-end:6px;vertical-align:1px}
 .rg-t{max-width:520px}.rg-t input{text-align:center}
@@ -2868,7 +2868,7 @@ button.qattn{font:inherit;font-size:.84rem;font-weight:600;padding:7px 12px;curs
 .mr-t input.mr-n{min-width:62px;text-align:center}
 .mr-t th{font-size:.72rem;white-space:nowrap}
 @media (max-width:820px){
-  .mi-g{grid-template-columns:70px minmax(0,1fr) 38px;grid-template-areas:"code desc x" "qty unit unit" "type type type" "rm rm rm"}
+  .mi-g{grid-template-columns:70px minmax(0,1fr) 38px;grid-template-areas:"code desc x" "qty unit unit" "type type type"}
   .mi-rm{justify-self:start}
   .mi-code{grid-area:code} .mi-desc{grid-area:desc} .mi-x{grid-area:x} .mi-qty{grid-area:qty} .mi-unit{grid-area:unit} .mi-type{grid-area:type} .mi-rm{grid-area:rm}
   #matTable:not(#_):not(#_) tr.mat-grp{display:block;border-radius:10px;margin-top:6px}
@@ -3323,7 +3323,7 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
         <label class="fi"><span>الشركة</span><select id="matCo"></select></label>
       </div>
       <section class="panel"><div class="hd"><h2>المستخلصات المحللة</h2><span class="muted" id="matCount"></span></div><div class="tscroll"><table class="dt" id="matTable"></table></div></section>
-      <p class="hint">الخامة = الكمية × معدل نوع البند من «جدول المعدلات». لو البند خرسانة جاهزة: الخرسانة الجاهزة «تشغيل» بس (م³) — الأسمنت والحديد بيتحسبوا في البند نفسه، والرمل والسن ما بيتحسبوش لأنهم من المحطة. أي تعديل في المعدلات بيتطبق على كل التحليلات.</p>
+      <p class="hint">الخامة = الكمية × معدل نوع البند من «جدول المعدلات». لو البند خرسانة جاهزة (نوعه فيه معدل خرسانة جاهزة أو وصفه فيه «خرسانة جاهزة»): الخرسانة الجاهزة «تشغيل» بس (م³) بسعر واحد — الأسمنت والحديد بيتحسبوا في البند نفسه، والرمل والسن ما بيتحسبوش لأنهم من المحطة. أي تعديل في المعدلات بيتطبق على كل التحليلات.</p>
     </div>
     <div id="v-mp" style="display:flex;flex-direction:column;gap:16px" hidden>
       <div class="ph"><div><h1>القوة العاملة</h1><div class="sub">كل سطر مربوط بمستخلص مسجل — تقدير مبالغ صندوق العمالة غير المنتظمة وشهادة القوة العاملة</div></div>
@@ -3550,7 +3550,7 @@ function diffList(o, n, spec){
   return out;
 }
 const INV_SPEC=[["projectId","العقد","proj"],["certNo","رقم المستخلص"],["type","النوع"],["gross","القيمة الإجمالية","money"],["date","تاريخ المستخلص","date"],["stage","المكان"],["stageDate","تاريخ دخول المكان","date"],["mpStatus","القوة العاملة"],["mpEstimate","تقدير القوة العاملة","money"],["insStatus","التأمينات","ins"],["insPaid","مبلغ التأمينات المدفوع","money"],["insRaise","مبلغ التعلية","money"],["readyPay","التسوية","ready"],["readyPayDate","تاريخ التسوية","date"],["paid","الصرف","paid"],["paidDate","تاريخ الصرف","date"],["bankExpected","المتوقع للبنك","money"],["notes","ملاحظات الكشف"],["company","الشركة"],["showSat","في كشف المتابعة","bool"],["showMp","في كشف القوة العاملة","bool"],["mpPayReady","القوة العاملة جاهزة للدفع","bool"],["mpPaidDate","تاريخ سداد القوة العاملة","date"],["mpNote","ملاحظات القوة العاملة"]];
-const PROJ_SPEC=[["contractNo","رقم العقد"],["name","اسم المشروع"],["shortName","الاسم المختصر"],["location","الموقع"],["dept","جهة الإسناد"],["company","الشركة"],["unifiedCode","الكود الموحد"],["contractDate","تاريخ العقد","date"],["boqNo","رقم المقايسة"],["total","قيمة العقد","money"],["reduced","تم تخفيض العقد","bool"],["totalReduced","القيمة بعد التخفيض","money"],["reducedDate","تاريخ إخطار الخفض","date"],["insFileNo","رقم ملف التأمينات (CS)"],["insFileDate","تاريخ فتح ملف التأمينات","date"],["wageRatio","نسبة الأجور","pct"],["notes","ملاحظات"]];
+const PROJ_SPEC=[["contractNo","رقم العقد"],["name","اسم المشروع"],["shortName","الاسم المختصر"],["location","الموقع"],["dept","جهة الإسناد"],["company","الشركة"],["unifiedCode","الكود الموحد"],["contractDate","تاريخ العقد","date"],["boqNo","رقم المقايسة"],["total","قيمة العقد","money"],["reduced","تم تخفيض العقد","bool"],["totalReduced","القيمة بعد التخفيض","money"],["reducedDate","تاريخ إخطار الخفض","date"],["insFileNo","رقم ملف التأمينات (CS)"],["insFileDate","تاريخ فتح ملف التأمينات","date"],["wageRatio","نسبة الأجور","pct"],["vatRate","نسبة الضريبة %"],["notes","ملاحظات"]];
 const INS_SPEC=[["fileNo","رقم الملف"],["status","الحالة"],["statusText","الوضع الحالي"],["amountDue","المطلوب دفعه","money"],["required","المطلوب"],["owner","المسؤول"],["nextDate","موعد المتابعة","date"],["payReady","جاهز فعليًا للدفع","bool"]];
 const newLogs = (o,n) => (n||[]).slice((o||[]).length).map(x=>`متابعة جديدة: ${DFMT.txt(x.text)}`);
 async function logAct(text, inv, projId){
@@ -4969,6 +4969,7 @@ function projDialog(p){
         ${fld("jIns","رقم ملف التأمينات (CS) — بيتفتح مرة واحدة للمشروع",d.insFileNo)}
         ${fld("jInsDate","تاريخ فتح ملف التأمينات",d.insFileDate,"date")}
         ${fld("jWage","نسبة الأجور (التأمينات) — مثال 0.12",d.wageRatio,"number")}
+        ${fld("jVat","نسبة الضريبة %",d.vatRate,"number",'placeholder="مثلًا 14 — لو مفيش اكتب 0"')}
         <div class="f wide"><label for="jNotes">ملاحظات</label><textarea id="jNotes">${esc(d.notes||"")}</textarea></div>
       </div></section>
     </fieldset>`,
@@ -4981,7 +4982,7 @@ function projDialog(p){
       if(!val("jName").trim()){ toast("اكتب اسم المشروع"); return; }
       if(form.querySelector("#jRedOn").checked && !(num(val("jRed"))>0)){ toast("اكتب قيمة العقد بعد التخفيض"); form.querySelector("#jRed").focus(); return; }
       const data = {...stripId(d), contractNo:no, name:val("jName").trim(), shortName:val("jShort").trim(), location:val("jLoc").trim(), dept:val("jDept"), company:val("jCompany"),
-        unifiedCode:val("jCode").trim(), contractDate:val("jDate"), boqNo:val("jBoq").trim(), total:nval("jTotal"), reduced:form.querySelector("#jRedOn").checked, totalReduced:form.querySelector("#jRedOn").checked?nval("jRed"):"", reducedDate:form.querySelector("#jRedOn").checked?val("jRedDate"):"", insFileNo:val("jIns").trim(), insFileDate:val("jInsDate"), wageRatio:nval("jWage"), notes:val("jNotes"), updatedAt:new Date().toISOString()};
+        unifiedCode:val("jCode").trim(), contractDate:val("jDate"), boqNo:val("jBoq").trim(), total:nval("jTotal"), reduced:form.querySelector("#jRedOn").checked, totalReduced:form.querySelector("#jRedOn").checked?nval("jRed"):"", reducedDate:form.querySelector("#jRedOn").checked?val("jRedDate"):"", insFileNo:val("jIns").trim(), insFileDate:val("jInsDate"), wageRatio:nval("jWage"), vatRate:nval("jVat"), notes:val("jNotes"), updatedAt:new Date().toISOString()};
       const ref = p ? db.collection("projects").doc(p.id) : db.collection("projects").doc();
       if(await save(ref, p ? rebase(state.projects, p.id, p, data) : data)){ dlg.close(); toast(p?"تم حفظ المشروع":"تمت إضافة المشروع"); logAct(p ? `عدّل بيانات مشروع: ${data.shortName||data.name}${(()=>{ const d=diffList(p,data,PROJ_SPEC); return d.length?" — "+d.join(" | "):""; })()}` : `أضاف مشروع جديد: ${data.shortName||data.name} — رقم العقد: ${data.contractNo}${has(data.total)?` | قيمة العقد: ${fmt(data.total)}`:""}`, "", ref.id); }
     },
@@ -7060,7 +7061,7 @@ const MAT_LOOSE=["sand","agg"]; /* بتتلغي لو البند خرسانة ج�
 /* فئات الخرسانة الجاهزة حسب محتوى الأسمنت (كجم/م³) — الجهد وسعر المتر من فاتورة المورد، وبتتعدل من جدول المعدلات */
 const RM_DEF=[{c:250,f:200,p:2100},{c:350,f:300,p:2580},{c:400,f:350,p:2800}];
 const rmGrades = lib => (Array.isArray(lib?.rmGrades) && lib.rmGrades.length ? lib.rmGrades : RM_DEF).filter(g=>num(g.c)>0).slice().sort((a,b)=>num(a.c)-num(b.c));
-const rmLab = g => g ? `خرسانة جاهزة محتوى ${num(g.c)}${num(g.f)?` (جهد ${num(g.f)})`:""}` : "خرسانة جاهزة (محتوى غير محدد)";
+const rmLab = g => g ? `خرسانة جاهزة محتوى ${num(g.c)}${num(g.f)?` (جهد ${num(g.f)})`:""}` : "خرسانة جاهزة (تشغيل)";
 /* محتوى الأسمنت في المتر المكعب للبند: من المعدلات (أسمنت ÷ خرسانة)، ولو مش موجودة من الوصف/النوع («أسمنت 400» / «محتوى 350») */
 function rmContentOf(it, t){
   const cem=num(t?.r?.cem), rx=num(t?.r?.rmx), m3=/م\s*(3|³|مكعب)/.test(String(it.unit||t?.unit||""));
@@ -7075,10 +7076,12 @@ const matNorm = t => String(t||"").replace(/\s+/g," ").trim();
 function matItemCalc(it, lib){ const t=lib.types.find(x=>matNorm(x.name)===matNorm(it.type)), q=num(it.qty), out={}; let warn="";
   const noRates = t && t.auto && !MAT_KEYS.some(([k])=>num(t.r[k]));
   if(!matNorm(it.type)) warn = it.desc||it.qty ? "اختار نوع البند" : ""; else if(!t) warn="نوع جديد — هيتضاف لجدول المعدلات أول ما تخلص كتابة"; else if(noRates) warn="نوع بند جديد — اتضاف لجدول المعدلات، اكتب معدلاته"; else if(!(q>0)) warn="الكمية ناقصة";
-  MAT_KEYS.forEach(([k])=>{ let v = t ? q*num(t.r[k]) : 0; if(it.rm && MAT_LOOSE.includes(k)) v=0; if(k==="rmx" && !it.rm) v=0; out[k]=v; });
+  /* خرسانة جاهزة (تشغيل) من البند نفسه: نوعه فيه معدل خرسانة جاهزة، أو وصفه/نوعه فيه «خرسانة جاهزة» (والبنود القديمة اللي اتعلّم عليها «جاهزة» فضلت زي ما هي) */
+  const rm = !!it.rm || !!(t && num(t.r.rmx)>0) || /خرسان[ةه]?\s*جاهز/.test(`${it.desc||""} ${it.type||""}`);
+  MAT_KEYS.forEach(([k])=>{ let v = t ? q*num(t.r[k]) : 0; if(rm && MAT_LOOSE.includes(k)) v=0; if(k==="rmx" && !rm) v=0; out[k]=v; });
   /* «جاهزة» والنوع معدل الخرسانة الجاهزة فيه صفر: لو البند بالمتر المكعب فالخرسانة = الكمية نفسها، غير كده بننبّه يتكتب المعدل */
-  if(it.rm && t && !num(t.r.rmx) && q>0 && !warn){ if(/م\s*(3|³|مكعب)/.test(String(it.unit||t.unit||""))) out.rmx=q; else warn="خرسانة جاهزة — اكتب معدل «خرسانة جاهزة» للنوع ده (مش بالمتر المكعب)"; }
-  let rmG=null, rmAuto=0; if(out.rmx>0){ rmAuto=rmContentOf(it,t); const ov=num(it.rmc); rmG = ov ? (rmGrades(lib).find(g=>num(g.c)===ov)||rmPick(lib,ov)) : rmPick(lib, rmAuto); }
+  if(rm && t && !num(t.r.rmx) && q>0 && !warn){ if(/م\s*(3|³|مكعب)/.test(String(it.unit||t.unit||""))) out.rmx=q; else warn="خرسانة جاهزة — اكتب معدل «خرسانة جاهزة» للنوع ده (مش بالمتر المكعب)"; }
+  const rmG=null, rmAuto=0; /* المحتوى مبقاش بيفرق — كل الخرسانة الجاهزة م³ بسعر واحد */
   return {out, warn, t, isNew:!!noRates, rmG, rmAuto}; }
 function matTotals(a, lib){ const tot=Object.fromEntries(MAT_KEYS.map(([k])=>[k,0])); let warns=0, fresh=0; const rmBy=new Map();
   (a.items||[]).forEach(it=>{ const c=matItemCalc(it,lib); if(c.isNew) fresh++; else if(c.warn) warns++; MAT_KEYS.forEach(([k])=>tot[k]+=c.out[k]);
@@ -7086,6 +7089,10 @@ function matTotals(a, lib){ const tot=Object.fromEntries(MAT_KEYS.map(([k])=>[k,
   const rmPrice = g => g && num(g.p) ? num(g.p) : num((lib.prices||{}).rmx);
   const rmRows=[...rmBy.values()].sort((x,y)=>num(x.g?.c||9999)-num(y.g?.c||9999)).map(o=>({...o, price:rmPrice(o.g), value:o.q*rmPrice(o.g)}));
   const value=MAT_KEYS.reduce((s,[k])=>s+(k==="rmx"?0:tot[k]*num((lib.prices||{})[k])),0)+rmRows.reduce((s,o)=>s+o.value,0); return {tot, warns, fresh, value, rmRows}; }
+const projVat = p => has(p?.vatRate) && p.vatRate!=="" ? num(p.vatRate) : null; /* نسبة الضريبة من بيانات المشروع — الفاضية مش صفر */
+/* قيمة المستخلص قبل الضريبة (تراكمي، زي كميات التحليل) — null لو نسبة ضريبة المشروع مش متكتبة */
+const matBase = r => { const g=r.k?.gross, rt=projVat(r.p); return g==null||rt==null ? null : num(g)*100/(100+rt); };
+const matPct = (v,b) => b>0 ? `${(v/b*100).toFixed(1)}%` : "—";
 const mfmt = v => { const x=Math.round(num(v)*1000)/1000; return x ? x.toLocaleString("en-US",{maximumFractionDigits:3}) : "—"; };
 function matRows(){ const lib=matLib(), q=qNorm($("#matQ").value||""), pj=$("#matProj").value, co=$("#matCo").value;
   return (state.matan||[]).map(a=>{ const v=state.invoices.find(x=>x.id===a.invoiceId), p=proj(v?.projectId||a.projectId)||{}, k=v?calc(v):null; return {a,v,p,k,...matTotals(a,lib)}; })
@@ -7104,19 +7111,20 @@ function renderMat(){
     $("#matCoSeg").innerHTML=[["","كل الشركات"],...cs.map(c=>[c,coShort(c)])].map(([c,l])=>`<button type="button" data-co="${esc(c)}" aria-pressed="${c===cv2}">${esc(l)}</button>`).join(""); }
   const rows=matRows(), T=Object.fromEntries(MAT_KEYS.map(([k])=>[k,rows.reduce((s,r)=>s+r.tot[k],0)])), val=rows.reduce((s,r)=>s+r.value,0), warns=rows.reduce((s,r)=>s+r.warns+(r.fresh||0),0);
   $("#matKpis").innerHTML=`
-    <div class="kpi lead"><span class="lbl">${ico("money")}قيمة الخامات (بأسعار الجدول)</span><span class="val">${money(val)}${cur}</span><span class="sub">${rows.length} مستخلص محلل</span></div>
+    <div class="kpi lead"><span class="lbl">${ico("money")}قيمة الخامات (بأسعار الجدول)</span><span class="val">${money(val)}${cur}</span><span class="sub">${rows.length} مستخلص محلل${(()=>{ const b=rows.reduce((a,r)=>a+(matBase(r)||0),0), vb=rows.filter(r=>matBase(r)!=null).reduce((a,r)=>a+r.value,0); return b>0?` · <b>${matPct(vb,b)}</b> من المستخلصات قبل الضريبة`:""; })()}</span></div>
     <div class="kpi"><span class="lbl">${ico("box")}الأسمنت</span><span class="val"><span class="num">${mfmt(T.cem)}</span> <small>طن</small></span><span class="sub">خرسانة جاهزة ${mfmt(T.rmx)} م³</span></div>
     <div class="kpi"><span class="lbl">${ico("box")}حديد التسليح</span><span class="val"><span class="num">${mfmt(T.steel)}</span> <small>طن</small></span><span class="sub">مشغولات ${mfmt(T.wsteel)} طن</span></div>
     <div class="kpi ${warns?"wn":""}"><span class="lbl">${ico("warn")}بنود محتاجة مراجعة</span><span class="val num">${warns}</span><span class="sub">نوع بند غلط أو كمية ناقصة</span></div>`;
   $("#matCount").textContent = rows.length===all.length?`${rows.length} مستخلص`:`${rows.length} من ${all.length} مستخلص`;
   if(!rows.length){ $("#matTable").innerHTML=`<tbody><tr><td><div class="empty">${ico("box")}<div>${all.length?"مفيش تحليلات بالفلاتر دي.":"لسه مفيش تحليل خامات. دوس «تحليل مستخلص» واختار المستخلص، أو كليك يمين على أي مستخلص ← «تحليل خامات البنود»."}</div></div></td></tr></tbody>`; return; }
-  const used=MAT_KEYS.filter(([k])=>T[k]>0); let lastP=null, out="";
+  const used=MAT_KEYS.filter(([k])=>T[k]>0); let lastP=null, out=""; const noVat=rows.filter(r=>matBase(r)==null), B=rows.reduce((a,r)=>a+(matBase(r)||0),0), VB=rows.filter(r=>matBase(r)!=null).reduce((a,r)=>a+r.value,0);
+  const pctCell=(v,b,lbl)=>`<td class="n" data-label="من المستخلص قبل الضريبة">${b>0?`<b>${matPct(v,b)}</b><div class="sub2">من ${fmt(b)}</div>`:`<span class="faint" title="اكتب نسبة الضريبة في بيانات المشروع">${lbl||"—"}</span>`}</td>`;
   rows.forEach(r=>{ if(r.p.id!==lastP){ lastP=r.p.id; const pr=rows.filter(x=>x.p.id===r.p.id);
-      out+=`<tr class="mat-grp"><td colspan="${3+used.length}"><b>${esc(pName(r.p,true))}</b><span>${realId(r.p.contractNo)?`عقد ${esc(r.p.contractNo)} · `:""}${pr.length} مستخلص · ${fmt(pr.reduce((s,x)=>s+x.value,0))}</span></td></tr>`; }
+      out+=`<tr class="mat-grp"><td colspan="${4+used.length}"><b>${esc(pName(r.p,true))}</b><span>${realId(r.p.contractNo)?`عقد ${esc(r.p.contractNo)} · `:""}${pr.length} مستخلص · ${fmt(pr.reduce((s,x)=>s+x.value,0))}${projVat(r.p)==null?` · <b class="wn-t">نسبة الضريبة مش متكتبة في بيانات المشروع</b>`:` · ضريبة ${projVat(r.p)}%`}</span></td></tr>`; }
     out+=`<tr class="cor" style="--cc:${coVar(r.k?.company||r.p.company)};cursor:pointer" data-matan="${esc(r.a.id)}"><td><span class="certp">${esc(r.v?certLabel(r.v):"مستخلص اتمسح")}</span><div class="sub2">${(r.a.items||[]).length} بند${r.warns?` · <b class="bad-t">${r.warns} محتاج مراجعة</b>`:""}${r.fresh?` · <b class="wn-t">${r.fresh} نوع جديد من غير معدلات</b>`:""}</div></td>
-      ${used.map(([k])=>`<td class="n" data-label="${esc(MAT_KEYS.find(m=>m[0]===k)[1])}">${mfmt(r.tot[k])}</td>`).join("")}<td class="n"><b>${fmt(r.value)}</b></td><td class="faint small">${r.a.updatedAt?esc(ago(r.a.updatedAt)):""}</td></tr>`; });
-  $("#matTable").innerHTML=`<thead><tr><th>المستخلص</th>${used.map(([k,l,u])=>`<th class="n">${esc(l)} <small>(${esc(u)})</small></th>`).join("")}<th class="n">القيمة</th><th>آخر تعديل</th></tr></thead><tbody>${out}</tbody>
-    <tfoot><tr><td>الإجمالي</td>${used.map(([k,l])=>`<td class="n" data-label="${esc(l)}">${mfmt(T[k])}</td>`).join("")}<td class="n" data-label="القيمة">${fmt(val)}</td><td></td></tr></tfoot>`;
+      ${used.map(([k])=>`<td class="n" data-label="${esc(MAT_KEYS.find(m=>m[0]===k)[1])}">${mfmt(r.tot[k])}</td>`).join("")}<td class="n"><b>${fmt(r.value)}</b></td>${pctCell(r.value,matBase(r),"اكتب نسبة الضريبة")}<td class="faint small">${r.a.updatedAt?esc(ago(r.a.updatedAt)):""}</td></tr>`; });
+  $("#matTable").innerHTML=`<thead><tr><th>المستخلص</th>${used.map(([k,l,u])=>`<th class="n">${esc(l)} <small>(${esc(u)})</small></th>`).join("")}<th class="n">القيمة</th><th class="n">من المستخلص <small>قبل الضريبة</small></th><th>آخر تعديل</th></tr></thead><tbody>${out}</tbody>
+    <tfoot><tr><td>الإجمالي</td>${used.map(([k,l])=>`<td class="n" data-label="${esc(l)}">${mfmt(T[k])}</td>`).join("")}<td class="n" data-label="القيمة">${fmt(val)}</td>${pctCell(VB,B)}<td></td></tr></tfoot>`+(noVat.length?`<caption class="mat-nv">${ico("warn")} ${noVat.length} مستخلص مشروعه من غير «نسبة الضريبة %» — نسبة الخامات منه مش محسوبة. اكتبها من بيانات المشروع (القيم والتأمينات).</caption>`:"");
 }
 /* نافذة تحليل مستخلص: البنود بند بند + الإجمالي + مقارنة بالخامات المخصومة */
 function matDialog(invId){
@@ -7136,16 +7144,14 @@ function matDialog(invId){
         <input class="cell mi-qty num" data-f="qty" value="${esc(it.qty??"")}" inputmode="decimal" placeholder="الكمية" aria-label="الكمية">
         <input class="cell mi-unit" data-f="unit" value="${esc(it.unit||"")}" placeholder="الوحدة" aria-label="الوحدة">
         <input class="cell mi-type" data-f="type" list="matTypes" value="${esc(it.type||"")}" placeholder="نوع البند (من الجدول)" aria-label="نوع البند">
-        <label class="chk mi-rm" title="خرسانة جاهزة (تشغيل): الأسمنت والحديد بيتحسبوا، والرمل والسن من المحطة"><input type="checkbox" data-f="rm" ${it.rm?"checked":""}> جاهزة</label>
         <button type="button" class="ib mi-x" data-mdel="${i}" title="حذف البند" aria-label="حذف البند">${ico("x")}</button>
       </div>
       <div class="mi-out">${c.isNew?`<span class="wn-t">${ico("plus")} ${esc(c.warn)}</span> <button type="button" class="btn sm ghost mi-rbtn" data-mrates="${i}">${ico("pen")}اكتب المعدلات</button>`:(c.warn?`<span class="bad-t">${ico("warn")} ${esc(c.warn)}</span>`:parts.length?parts.join(" · "):`<span class="faint">بدون خامات محسوبة</span>`)+` <button type="button" class="btn sm ghost mi-rbtn" data-mrates="${i}">${ico("pen")}المعدلات</button>`}${c.t?.note?` <span class="faint">— ${esc(c.t.note)}</span>`:""}</div></div>`; };
   /* الخرسانة الجاهزة في سطر البند: الكمية + الفئة (تلقائي من المحتوى، أو اختيار يدوي) */
-  const rmPart=(c,i)=>{ const G=rmGrades(lib), ov=num(d.items[i].rmc), auto=rmPick(lib,c.rmAuto);
-    return `خرسانة جاهزة <b class="num">${mfmt(c.out.rmx)}</b> م³ <select class="mi-rmc" data-rmc="${i}" title="فئة الخرسانة الجاهزة" ${state.canWrite?"":"disabled"}><option value="">${auto?`تلقائي: محتوى ${num(auto.c)}`:"المحتوى؟"}</option>${G.map(g=>`<option value="${num(g.c)}" ${ov===num(g.c)?"selected":""}>محتوى ${num(g.c)}${num(g.f)?` · جهد ${num(g.f)}`:""}</option>`).join("")}</select>${!c.rmG?` <span class="bad-t">اختار المحتوى</span>`:""}`; };
+  const rmPart=(c,i)=>`خرسانة جاهزة (تشغيل) <b class="num">${mfmt(c.out.rmx)}</b> م³`;
   const totHtml=()=>{ const t=matTotals(d,lib), used=MAT_KEYS.filter(([k])=>t.tot[k]>0);
     return used.length ? `<table class="dt mat-tot"><thead><tr><th>الخامة</th><th class="n">الكمية</th><th>الوحدة</th><th class="n">سعر الوحدة</th><th class="n">القيمة</th></tr></thead><tbody>${used.map(([k,l,u])=>{ const pr=num((lib.prices||{})[k]);
-      if(k==="rmx") return t.rmRows.map(o=>`<tr class="rm-g"><td><i class="rm-dot" style="--rc:${o.g?`hsl(${200-Math.min(160,(num(o.g.c)-200)*0.8)} 60% 45%)`:"var(--faint)"}"></i>${esc(rmLab(o.g))}</td><td class="n"><b class="num">${mfmt(o.q)}</b></td><td>م³</td><td class="n">${o.price?fmt(o.price):"—"}</td><td class="n">${o.price?fmt(o.value):"—"}</td></tr>`).join("");
+      if(k==="rmx") return t.rmRows.map(o=>`<tr class="rm-g"><td>${esc(rmLab(o.g))}</td><td class="n"><b class="num">${mfmt(o.q)}</b></td><td>م³</td><td class="n">${o.price?fmt(o.price):"—"}</td><td class="n">${o.price?fmt(o.value):"—"}</td></tr>`).join("");
       return `<tr><td>${esc(l)}</td><td class="n"><b class="num">${mfmt(t.tot[k])}</b></td><td>${esc(u)}</td><td class="n">${pr?fmt(pr):"—"}</td><td class="n">${pr?fmt(t.tot[k]*pr):"—"}</td></tr>`; }).join("")}</tbody>
       <tfoot><tr><td colspan="4">إجمالي قيمة الخامات</td><td class="n">${fmt(t.value)}</td></tr></tfoot></table>${t.fresh?`<p class="hint wn-t">${t.fresh} بند نوعه جديد ولسه من غير معدلات — اكتب معدلاته عشان خاماته تتحسب.</p>`:""}${t.warns?`<p class="hint bad-t">${t.warns} بند محتاج مراجعة — مش داخل في الحساب صح.</p>`:""}` : `<p class="hint">اكتب البنود وأنواعها عشان الخامات تتحسب.</p>`; };
   openDlg({ title:`تحليل خامات — ${esc(certLabel(v))}`, sub:`${esc(pName(p,true))}${realId(p.contractNo)?` · عقد <span class="code">${esc(p.contractNo)}</span>`:""}`, key:"mat:"+invId,
@@ -7207,19 +7213,14 @@ function matRatesDialog(){
   const gRow=(g,i)=>`<tr data-gi="${i}"><td><input class="cell mr-n num" data-gf="c" value="${g.c||""}" inputmode="decimal" aria-label="المحتوى"></td><td><input class="cell mr-n num" data-gf="f" value="${g.f||""}" inputmode="decimal" aria-label="الجهد"></td><td><input class="cell mr-n num" data-gf="p" value="${g.p||""}" inputmode="decimal" aria-label="السعر"></td><td><button type="button" class="ib" data-gdel="${i}" aria-label="حذف">${ico("x")}</button></td></tr>`;
   const tRow=(t,i)=>`<tr data-ti="${i}"><td><input class="cell" data-tf="name" value="${esc(t.name)}" aria-label="نوع البند"></td><td><input class="cell mr-u" data-tf="unit" value="${esc(t.unit)}" aria-label="الوحدة"></td>${MAT_KEYS.map(([k])=>`<td><input class="cell mr-n num" data-tk="${k}" value="${t.r[k]||""}" inputmode="decimal" aria-label="${k}"></td>`).join("")}<td><input class="cell" data-tf="note" value="${esc(t.note||"")}" aria-label="ملاحظات"></td><td><button type="button" class="ib" data-tdel="${i}" aria-label="حذف">${ico("x")}</button></td></tr>`;
   openDlg({ title:"جدول المعدلات والأسعار", sub:"معدل كل خامة لكل وحدة واحدة من البند — أي تعديل بيتطبق على كل التحليلات", key:"matrates",
-    body:`<section class="sec"><h3>${ico("box")}الخرسانة الجاهزة حسب المحتوى <span class="r"><button type="button" class="btn sm" id="rgAdd">${ico("plus")}فئة جديدة</button></span></h3>
-        <p class="hint">كل بند «جاهزة» بيتحسب على الفئة الأقرب لمحتوى الأسمنت بتاعه (من معدلاته أو من وصفه زي «أسمنت 400»)، وتقدر تغيّرها من البند نفسه.</p>
-        <div class="tscroll"><table class="dt mr-t rg-t"><thead><tr><th>محتوى الأسمنت<br><small>كجم/م³</small></th><th>الجهد<br><small>كجم/سم²</small></th><th>سعر المتر<br><small>ج.م / م³</small></th><th></th></tr></thead><tbody id="rgBody">${d.rmGrades.map(gRow).join("")}</tbody></table></div></section>
-      <section class="sec"><h3>${ico("money")}سعر وحدة الخامة</h3><div class="fields">${MAT_KEYS.map(([k,l,u])=>`<div class="f"><label for="mp_${k}">${esc(k==="rmx"?"خرسانة جاهزة (محتوى غير محدد)":l)} <small>(ج.م / ${esc(u)})</small></label><input id="mp_${k}" data-pk="${k}" inputmode="decimal" value="${d.prices[k]||""}"></div>`).join("")}</div></section>
+    body:`<section class="sec"><h3>${ico("money")}سعر وحدة الخامة</h3><div class="fields">${MAT_KEYS.map(([k,l,u])=>`<div class="f"><label for="mp_${k}">${esc(k==="rmx"?"خرسانة جاهزة — تشغيل":l)} <small>(ج.م / ${esc(u)})</small></label><input id="mp_${k}" data-pk="${k}" inputmode="decimal" value="${d.prices[k]||""}"></div>`).join("")}</div></section>
       <section class="sec"><h3>${ico("list")}أنواع البنود (${d.types.length}) <span class="r"><button type="button" class="btn sm" id="mrAdd">${ico("plus")}نوع جديد</button></span></h3>
         <div class="tscroll"><table class="dt mr-t"><thead><tr><th>نوع البند</th><th>الوحدة</th>${MAT_KEYS.map(([k,l,u])=>`<th>${esc(l)}<br><small>${esc(u)}</small></th>`).join("")}<th>ملاحظات</th><th></th></tr></thead><tbody id="mrBody">${d.types.map(tRow).join("")}</tbody></table></div></section>`,
     foot: footBtns("حفظ الجدول"),
     onSubmit: async()=>{ const types=d.types.filter(t=>matNorm(t.name)).map(t=>{ const o={...t,name:matNorm(t.name)}; if(MAT_KEYS.some(([k])=>num(o.r[k]))) delete o.auto; return o; }); const dup=types.find((t,i)=>types.findIndex(x=>x.name===t.name)!==i); if(dup){ toast(`النوع «${dup.name}» متكرر`); return; }
       if(await save(db.collection("matlib").doc("main"), {prices:Object.fromEntries(MAT_KEYS.map(([k])=>[k,num(d.prices[k])])), types, rmGrades:d.rmGrades.filter(g=>num(g.c)>0).map(g=>({c:num(g.c),f:num(g.f),p:num(g.p)})), updatedAt:new Date().toISOString(), updatedBy:myId||""})){ dlg.close(); toast("اتحفظ جدول المعدلات"); logAct(`عدّل جدول معدلات الخامات (${types.length} نوع)`, "", ""); } },
     onMount:()=>{ const body=form.querySelector("#mrBody");
-      const gb=form.querySelector("#rgBody");
-      gb.addEventListener("click", e=>{ const x=e.target.closest("[data-gdel]"); if(!x) return; d.rmGrades.splice(+x.dataset.gdel,1); gb.innerHTML=d.rmGrades.map(gRow).join(""); });
-      form.querySelector("#rgAdd").onclick=()=>{ d.rmGrades.push({c:"",f:"",p:""}); gb.innerHTML=d.rmGrades.map(gRow).join(""); gb.querySelector("tr:last-child input")?.focus(); };
+      const gb=null;
       form.addEventListener("input", e=>{ const gf=e.target.dataset.gf; if(gf){ d.rmGrades[+e.target.closest("[data-gi]").dataset.gi][gf]=e.target.value; return; } const pk=e.target.dataset.pk; if(pk){ d.prices[pk]=e.target.value; return; } const r=e.target.closest("[data-ti]"); if(!r) return; const t=d.types[+r.dataset.ti]; if(e.target.dataset.tf) t[e.target.dataset.tf]=e.target.value; if(e.target.dataset.tk) t.r[e.target.dataset.tk]=num(e.target.value); });
       body.addEventListener("click", e=>{ const x=e.target.closest("[data-tdel]"); if(!x) return; d.types.splice(+x.dataset.tdel,1); body.innerHTML=d.types.map(tRow).join(""); });
       form.querySelector("#mrAdd").onclick=()=>{ d.types.unshift({name:"",unit:"",r:Object.fromEntries(MAT_KEYS.map(([k])=>[k,0])),note:""}); body.innerHTML=d.types.map(tRow).join(""); body.querySelector("input")?.focus(); }; }
@@ -7238,15 +7239,66 @@ $("#matYr").addEventListener("change",e=>{ state.matYr=e.target.value; try{ loca
 $("#matNew").onclick=()=>{ if(state.canWrite) matPickDialog(); };
 $("#matRates").onclick=matRatesDialog;
 $("#matTable").addEventListener("click", e=>{ const r=e.target.closest("[data-matan]"); if(!r) return; const a=(state.matan||[]).find(x=>x.id===r.dataset.matan); if(a) matDialog(a.invoiceId); });
-$("#matXlsx").addEventListener("click", async()=>{ try{ const X=await loadXLSX(), lib=matLib(), rows=matRows(); if(!rows.length){ toast("مفيش بيانات للتنزيل"); return; }
-  const wb=X.utils.book_new(); wb.Workbook={Views:[{RTL:true}]};
-  const sum=[["المشروع","رقم العقد","المستخلص",...MAT_KEYS.map(([k,l,u])=>`${l} (${u})`),"قيمة الخامات (ج.م)"], ...rows.map(r=>[pName(r.p,false),r.p.contractNo||"",r.v?certLabel(r.v):"",...MAT_KEYS.map(([k])=>r2(r.tot[k])),r2(r.value)])];
-  X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(sum), "الإجماليات");
-  { const G=rmGrades(lib); X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["المشروع","المستخلص",...G.map(g=>`${rmLab(g)} (م³)`),"غير محدد (م³)","قيمة الخرسانة الجاهزة (ج.م)"], ...rows.map(r=>[pName(r.p,false), r.v?certLabel(r.v):"", ...G.map(g=>r2((r.rmRows.find(o=>o.g&&num(o.g.c)===num(g.c))||{}).q||0)), r2((r.rmRows.find(o=>!o.g)||{}).q||0), r2(r.rmRows.reduce((a,o)=>a+o.value,0))]), [], ["الفئة","","الجهد","سعر المتر"], ...G.map(g=>[`محتوى ${num(g.c)}`,"",num(g.f),num(g.p)])]), "الخرسانة الجاهزة"); }
-  rows.forEach((r,i)=>{ const aoa=[["كود البند","وصف البند","الكمية","الوحدة","نوع البند","خرسانة جاهزة","فئة الخرسانة",...MAT_KEYS.map(([k,l,u])=>`${l} (${u})`)], ...(r.a.items||[]).map(it=>{ const c=matItemCalc(it,lib); return [it.code||"",it.desc||"",num(it.qty),it.unit||"",it.type||"",it.rm?"نعم":"لا",c.out.rmx?(c.rmG?`محتوى ${num(c.rmG.c)}`:"غير محدد"):"",...MAT_KEYS.map(([k])=>r2(c.out[k]))]; })];
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(aoa), `${(r.v?certLabel(r.v):"مستخلص")} ${(r.p.contractNo||"")}`.replace(/[\\\/\?\*\[\]:]/g," ").slice(0,28)+` ${i+1}`); });
-  X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([["نوع البند","الوحدة",...MAT_KEYS.map(([k,l,u])=>`${l} (${u})`),"ملاحظات"], ...lib.types.map(t=>[t.name,t.unit,...MAT_KEYS.map(([k])=>t.r[k]||0),t.note||""]), [], ["سعر الوحدة (ج.م)","",...MAT_KEYS.map(([k])=>num((lib.prices||{})[k]))]]), "المعدلات");
-  await offer(`تحليل الخامات ${today()}.xlsx`, new Uint8Array(X.write(wb,{bookType:"xlsx",type:"array"}))); }catch(e){ toast("تعذر تجهيز ملف Excel. تحقق من الاتصال وحاول مرة أخرى."); } });
+$("#matXlsx").addEventListener("click", matXlsxDialog);
+/* ===== Excel تحليل الخامات (منسّق) — تختار المشاريع الأول ===== */
+function matXlsxDialog(){ const rows=matRows(); if(!rows.length){ toast("مفيش تحليلات بالفلاتر دي"); return; }
+  const byP=new Map(); rows.forEach(r=>{ const k=r.p.id||r.a.projectId||"?"; if(!byP.has(k)) byP.set(k,{p:r.p,rs:[]}); byP.get(k).rs.push(r); });
+  const P=[...byP.entries()], sel=new Set(P.map(([k])=>k)), lib=matLib();
+  const prev=()=>{ const R=P.filter(([k])=>sel.has(k)).flatMap(([,o])=>o.rs), used=MAT_KEYS.filter(([k])=>R.some(r=>r.tot[k]>0));
+    form.querySelector("#mxSum").innerHTML = !R.length ? `<p class="hint">اختار مشروع واحد على الأقل.</p>` : `<table class="dt mat-tot"><thead><tr><th>الخامة</th><th class="n">الكمية</th><th>الوحدة</th><th class="n">القيمة</th></tr></thead><tbody>${used.map(([k,l,u])=>{ const q=R.reduce((a,r)=>a+r.tot[k],0), pr=num((lib.prices||{})[k]); return `<tr><td>${esc(k==="rmx"?rmLab(null):l)}</td><td class="n"><b class="num">${mfmt(q)}</b></td><td>${esc(u)}</td><td class="n">${pr?fmt(q*pr):"—"}</td></tr>`; }).join("")}</tbody><tfoot><tr><td colspan="3">الإجمالي (${R.length} مستخلص)</td><td class="n">${fmt(R.reduce((a,r)=>a+r.value,0))}</td></tr></tfoot></table>`;
+    form.querySelector("#mxAllT").textContent = sel.size===P.length ? "شيل الكل" : "اختار الكل"; };
+  openDlg({ title:"Excel تحليل الخامات", sub:"اختار المشاريع اللي عايز خاماتها في الملف", key:"matxlsx",
+    body:`<section class="sec"><h3>${ico("list")}المشاريع (${P.length}) <span class="r"><button type="button" class="btn sm ghost" id="mxAll"><span id="mxAllT"></span></button></span></h3>
+      <div class="mx-pick">${P.map(([k,o])=>`<label class="chk mx-pk"><input type="checkbox" data-pk="${esc(k)}" checked><span><b>${esc(pName(o.p,true))}</b><small>${realId(o.p.contractNo)?`عقد ${esc(o.p.contractNo)} · `:""}${o.rs.map(r=>r.v?certLabel(r.v):"مستخلص").join("، ")}</small></span></label>`).join("")}</div></section>
+      <section class="sec"><h3>${ico("box")}خامات المشاريع المختارة</h3><div id="mxSum"></div></section>`,
+    foot: footBtns("تنزيل Excel"),
+    onMount(){ prev(); form.querySelectorAll("[data-pk]").forEach(c=>c.addEventListener("change",()=>{ c.checked?sel.add(c.dataset.pk):sel.delete(c.dataset.pk); prev(); }));
+      form.querySelector("#mxAll").onclick=()=>{ const on=sel.size!==P.length; form.querySelectorAll("[data-pk]").forEach(c=>{ c.checked=on; on?sel.add(c.dataset.pk):sel.delete(c.dataset.pk); }); prev(); }; },
+    onSubmit: async()=>{ const R=P.filter(([k])=>sel.has(k)).flatMap(([,o])=>o.rs); if(!R.length){ toast("اختار مشروع واحد على الأقل"); return; }
+      const btn=form.querySelector('button[type="submit"]'); if(btn) btn.disabled=true;
+      try{ await exportMatXlsx(R); dlg.close(); }catch(e){ console.error(e); toast("تعذر تجهيز ملف Excel. تحقق من الاتصال وحاول مرة أخرى."); if(btn) btn.disabled=false; } } });
+}
+async function exportMatXlsx(R){ const lib=matLib(), {wb, logoId}=await xNewBook(), cur=state.cfg.currency||"ج.م", dt=today().split("-").reverse().join("/");
+  const used=MAT_KEYS.filter(([k])=>R.some(r=>r.tot[k]>0)), mLab=([k,l,u])=>`${k==="rmx"?rmLab(null):l}\n(${u})`, nP=new Set(R.map(r=>r.p.id)).size;
+  const co=$("#matCo").value, scope=[co?coShort(co):"كل الشركات", state.matYr?(state.matYr==="none"?"من غير تاريخ":`سنة ${state.matYr}`):"كل السنين"].join(" · ");
+  const Q="#,##0.00;-#,##0.00;\"—\"", M="#,##0;-#,##0;\"—\"", colL=c=>{ let s=""; for(c=c;c>0;c=Math.floor((c-1)/26)) s=String.fromCharCode(65+(c-1)%26)+s; return s; };
+  const byP=new Map(); R.forEach(r=>{ const k=r.p.id||"?"; if(!byP.has(k)) byP.set(k,[]); byP.get(k).push(r); });
+  const G=[...byP.values()].map(rs=>rs.sort((a,b)=>num(a.v?.order)-num(b.v?.order))).sort((a,b)=>pName(a[0].p,true).localeCompare(pName(b[0].p,true),"ar"));
+  const totV=R.reduce((a,r)=>a+r.value,0);
+  /* 1) الخامات المجمعة */
+  { const ws=xSheet(wb,"الخامات المجمعة",[5,34,10,16,14,18],"خامات المشاريع المختارة",`${scope}   ·   ${nP} مشروع   ·   ${R.length} مستخلص   ·   ${dt}`,`إجمالي قيمة الخامات: ${fmt(totV)} ${cur}`,logoId);
+    xHeader(ws,["م","الخامة","الوحدة","الكمية",`سعر الوحدة (${cur})`,`القيمة (${cur})`]); let r=6;
+    used.forEach(([k,l,u],i)=>{ const q=R.reduce((a,x)=>a+x.tot[k],0), v=k==="rmx"?R.reduce((a,x)=>a+x.rmRows.reduce((s,o)=>s+o.value,0),0):q*num((lib.prices||{})[k]), pr=q?v/q:0;
+      xBodyRow(ws,r,[i+1,k==="rmx"?rmLab(null):l,u,r2(q),pr?r2(pr):null,r2(v)],i%2,{1:"0",4:Q,5:M,6:M}); ws.getRow(r).height=20; r++; });
+    xTotalRow(ws,r,6,"الإجمالي",{6:[`SUM(F6:F${r-1})`,r2(totV)]}); }
+  /* 2) ملخص بالمستخلص */
+  { const W=[5,40,14,14,...used.map(()=>13),16,18,12], L=W.length, VC=L-2;
+    const ws=xSheet(wb,"ملخص بالمستخلص",W,"تحليل الخامات — ملخص لكل مستخلص",`${scope}   ·   ${nP} مشروع   ·   ${R.length} مستخلص   ·   ${dt}`,`إجمالي قيمة الخامات: ${fmt(totV)} ${cur}`,logoId);
+    xHeader(ws,["م","المشروع","رقم العقد","المستخلص",...used.map(mLab),`قيمة الخامات (${cur})`,`المستخلص قبل الضريبة\n(تراكمي)`,"الخامات من\nالمستخلص"]); ws.getRow(5).height=44;
+    const nc={1:"0"}; used.forEach((_,i)=>nc[5+i]=Q); nc[VC]=M; nc[VC+1]=M; nc[L]="0.0%"; let r=6, n=0; const first=r;
+    G.forEach(rs=>{ rs.forEach(x=>{ n++; const b=matBase(x); xBodyRow(ws,r,[n,pName(x.p,false),x.p.contractNo||"",x.v?certLabel(x.v):"مستخلص اتمسح",...used.map(([k])=>r2(x.tot[k])),r2(x.value),b!=null?r2(b):"نسبة الضريبة ناقصة",b>0?{formula:`${colL(VC)}${r}/${colL(VC+1)}${r}`,result:x.value/b}:null],n%2===0,nc); ws.getRow(r).height=22; r++; }); });
+    const sums={}; used.forEach(([k],i)=>{ const c=5+i; sums[c]=[`SUM(${colL(c)}${first}:${colL(c)}${r-1})`, r2(R.reduce((a,x)=>a+x.tot[k],0))]; }); sums[VC]=[`SUM(${colL(VC)}${first}:${colL(VC)}${r-1})`, r2(totV)]; sums[VC+1]=[`SUM(${colL(VC+1)}${first}:${colL(VC+1)}${r-1})`, r2(R.reduce((a,x)=>a+(matBase(x)||0),0))];
+    xTotalRow(ws,r,L,"الإجمالي",sums); const bb=R.filter(x=>matBase(x)!=null), bS=bb.reduce((a,x)=>a+matBase(x),0); const pc=ws.getRow(r).getCell(L); pc.value=bS>0?{formula:`SUMIFS(${colL(VC)}${first}:${colL(VC)}${r-1},${colL(VC+1)}${first}:${colL(VC+1)}${r-1},">0")/${colL(VC+1)}${r}`,result:bb.reduce((a,x)=>a+x.value,0)/bS}:null; pc.numFmt="0.0%"; ws.getRow(r).eachCell((c,ci)=>{ if(ci>=5&&ci<VC) c.numFmt=Q; }); }
+  /* 3) تفصيل البنود */
+  { const W=[12,52,12,9,26,...used.map(()=>12)], L=W.length;
+    const ws=xSheet(wb,"تفصيل البنود",W,"تحليل الخامات — تفصيل البنود",`${scope}   ·   ${dt}`,"الخامة = الكمية × معدل نوع البند من «جدول المعدلات»",logoId);
+    xHeader(ws,["كود البند","وصف البند","الكمية","الوحدة","نوع البند",...used.map(mLab)]); ws.getRow(5).height=44;
+    const nc={3:Q}; used.forEach((_,i)=>nc[6+i]=Q); let r=6;
+    G.forEach(rs=>{ xGroupRow(ws,r,L,`${pName(rs[0].p,false)}${realId(rs[0].p.contractNo)?`   —   عقد ${rs[0].p.contractNo}`:""}`,0); r++;
+      rs.forEach(x=>{ xGroupRow(ws,r,L,`${x.v?certLabel(x.v):"مستخلص"}   ·   ${(x.a.items||[]).length} بند   ·   قيمة الخامات ${fmt(x.value)} ${cur}`,1); r++;
+        (x.a.items||[]).filter(it=>it.desc||it.type||num(it.qty)).forEach((it,i)=>{ const c=matItemCalc(it,lib);
+          const row=xBodyRow(ws,r,[it.code||"",it.desc||"",num(it.qty)||null,it.unit||"",it.type||"",...used.map(([k])=>c.out[k]?r2(c.out[k]):null)],i%2,nc);
+          if(c.warn) row.getCell(5).font=F({color:{argb:XC.bad}}); r++; });
+        const row=ws.getRow(r); row.getCell(1).value="إجمالي المستخلص"; ws.mergeCells(r,1,r,5); used.forEach(([k],i)=>{ const cl=row.getCell(6+i); cl.value=r2(x.tot[k]); cl.numFmt=Q; });
+        row.eachCell({includeEmpty:true},(cl,ci)=>{ if(ci>L) return; cl.font=F({bold:true,color:{argb:XC.navy}}); cl.fill=xFill(XC.navySoft); cl.border=xBorder(XC.line); cl.alignment={horizontal:ci===1?"right":"center",vertical:"middle"}; }); row.height=22; r+=2; }); }); }
+  /* 4) جدول المعدلات (الأنواع المستخدمة) */
+  { const tn=new Set(R.flatMap(x=>(x.a.items||[]).map(it=>matNorm(it.type)))), T=lib.types.filter(t=>tn.has(matNorm(t.name))), W=[34,10,...used.map(()=>12),30], L=W.length;
+    const ws=xSheet(wb,"جدول المعدلات",W,"جدول المعدلات (الأنواع المستخدمة)","معدل كل خامة لوحدة واحدة من البند",dt,logoId);
+    xHeader(ws,["نوع البند","الوحدة",...used.map(mLab),"ملاحظات"]); ws.getRow(5).height=44; const nc={}; used.forEach((_,i)=>nc[3+i]="0.0####;-0.0####;\"—\""); let r=6;
+    T.forEach((t,i)=>{ xBodyRow(ws,r,[t.name,t.unit||"",...used.map(([k])=>num(t.r[k])||null),t.note||""],i%2,nc); r++; });
+    const row=ws.getRow(r+1); row.getCell(1).value=`سعر الوحدة (${cur})`; used.forEach(([k],i)=>{ const c=row.getCell(3+i); c.value=num((lib.prices||{})[k])||null; c.numFmt=M; }); row.eachCell({includeEmpty:true},(c,ci)=>{ if(ci>L) return; c.font=F({bold:true,color:{argb:XC.navy}}); c.fill=xFill(XC.navySoft); c.border=xBorder(XC.line); c.alignment={horizontal:ci===1?"right":"center",vertical:"middle"}; }); }
+  await xSave(wb, `تحليل الخامات ${nP===1?pName(R[0].p,true)+" ":""}${today()}.xlsx`.replace(/[\\\/:*?"<>|]/g," "));
+  toast(`اتنزّل ملف ${nP} مشروع`); }
 
 /* رجوع من الأرشيف للجارية: الحالة والوضع الحالي بيرجعوا زي ما كانوا قبل القفل التلقائي */
 async function unarchiveIns(r){
@@ -7796,7 +7848,7 @@ document.addEventListener("click", async e=>{ const b=e.target.closest("[data-pj
 /* ===== حسابي + الاختصارات + الجديد في البرنامج ===== */
 const APP_VER = "2026.12.08";
 const CHANGELOG=[
-  ["2026.12.08","تحليل الخامات: فلتر الشركة والسنة والخرسانة الجاهزة تشغيل",["أزرار الشركة (الدمام / الرباط / كل الشركات) والسنة (بتاريخ المستخلص) فوق صفحة «تحليل الخامات» — الأرقام والجدول والإكسيل بيتفلتروا على الشركة، والاختيار بيتفتكر.","الخرسانة الجاهزة بقت «تشغيل» بس: الأسمنت والحديد بيتحسبوا في البند نفسه، والرمل والسن ما بيتحسبوش لأنهم من المحطة، وم³ الخرسانة بتظهر لوحدها كتشغيل."]],
+  ["2026.12.08","تحليل الخامات: فلتر الشركة والسنة والخرسانة الجاهزة تشغيل",["خانة «جاهزة» اتشالت من البنود: الخرسانة الجاهزة بتتعرف من البند نفسه (نوعه فيه معدل خرسانة جاهزة أو وصفه فيه «خرسانة جاهزة»)، وكلها م³ بسعر تشغيل واحد من غير فئات محتوى.","نسبة الخامات من المستخلص قبل الضريبة لكل مستخلص ومشروع وللكل — والضريبة من خانة «نسبة الضريبة %» الجديدة في بيانات المشروع (لازم تتكتب، ولو مفيش اكتب 0).","Excel تحليل الخامات اتعمل من جديد بتنسيق كامل: تختار المشاريع اللي عايزها، وفيه الخامات المجمعة، وملخص لكل مستخلص بنسبة الخامات، وتفصيل البنود، وجدول المعدلات.","أزرار الشركة (الدمام / الرباط / كل الشركات) والسنة (بتاريخ المستخلص) فوق صفحة «تحليل الخامات» — الأرقام والجدول والإكسيل بيتفلتروا على الشركة، والاختيار بيتفتكر.","الخرسانة الجاهزة بقت «تشغيل» بس: الأسمنت والحديد بيتحسبوا في البند نفسه، والرمل والسن ما بيتحسبوش لأنهم من المحطة، وم³ الخرسانة بتظهر لوحدها كتشغيل."]],
   ["2026.12.03","تقارير بشكل جديد",["صفحة «التذكيرات»: اكتب أي ميعاد (مرة واحدة أو كل شهر / 3 شهور / 6 شهور / سنة) — بيظهر في الجرس والرئيسية قبلها، وزرار «تم» بينقله للميعاد الجاي لوحده.","تقرير التأمينات وتقرير ما بعد الختامي وتقرير القوة العاملة بقوا بنفس شكل تقرير الكشف: لوجو، أرقام فوق، توزيع، وترقيم صفحات وتوقيعات.","القوة العاملة: المستخلص اللي اتسدد بيظهر جنبه زرار «تم استخراج الشهادة» — دوسة واحدة ويروح للأرشيف."]],
   ["2026.12.02","مراجعة القوة العاملة والمزامنة",["«المسدد سابقًا» في القوة العاملة بقى بيمشي برقم المستخلص، وبيخصم بس اللي اتسدد أو طلعت شهادته — وفي الحاسبة اختيار «خصم المسدد سابقًا».","صفحة القوة العاملة: نسخة للطباعة / PDF، وفلتر الشركة والإدارة والترتيب.","شريط التحديد في القوة العاملة بيعرض سداد القوة العاملة والشهادة وجاهز للدفع.","التراجع بقى بيرجّع الإجراء الجماعي كله مرة واحدة.","خانة «رابط المرفقات» في المستخلص (لينك Drive أو مسار فولدر الشبكة).","التحديث اللحظي بيرجع لوحده لما النت يرجع، ولو تعديلين اتدمجوا بيقولك أنهي مستخلص وأنهي خانة."]],
   ["2026.12.01","بطاقات وصور للواتساب",["البرنامج بيفتح من غير نت حتى لو آخر دخول كان من بدري — بالبيانات المحفوظة على الجهاز، والتعديلات بتتبعت أول ما النت يرجع.","القوة العاملة: تقدر تغيّر المستخلص المربوط، وفيه حاسبة زي التأمينات (الأساس · الضريبة · نسبة الأجور · نسبة القوة العاملة − المسدد سابقًا) وكل خاناتها بتتعدل وبتتحفظ على المستخلص.","تقرير كشف المتابعة (PDF) اتعمل من جديد: صفحة ملخص في الأول، أرقام كل كشف، التوزيع على الشركات، جدول أنضف بالأيام في المكان والمراحل كنقط، ترقيم صفحات، وخانات توقيع.","سجل المستخلصات بقى فيه عرض «بطاقات» جنب الجدول، وكل بطاقة عليها زرار «صورة» بيطلع صورة نضيفة للمستخلص تبعتها على الواتساب.","حدد كذا مستخلص ← «إرسال وطباعة» ← «صورة للواتساب (بطاقات)» = صورة واحدة فيها كلهم.","بطاقات المشاريع اتجددت: شريط فلوس العقد (اتصرف · لم يُصرف · المتبقي) وزرار «صورة» للمشروع ومستخلصاته.","نافذة المشروع أولها «الملخص المالي»: قيمة العقد، المنفذ، اللي اتصرف واللي لسه، المتبقي، الخامات، تطور التنفيذ مستخلص بمستخلص، والشهادات."]],
