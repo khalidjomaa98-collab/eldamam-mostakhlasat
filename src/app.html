@@ -3019,7 +3019,7 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
 .mp-src{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px}
 .mp-src .chip{cursor:pointer;border:1px solid var(--line)}.mp-src .chip:hover{border-color:var(--accent);color:var(--accent-strong)}
 #mRelink{color:var(--warn);display:flex;gap:6px;align-items:center}
-.mat-co{align-self:flex-start} .mat-co button{padding:8px 16px;font-size:.88rem}
+.mat-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .mat-co button{padding:8px 16px;font-size:.88rem} .mat-yr{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted)} .mat-yr select{height:38px;padding-block:0;min-width:120px}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -3315,7 +3315,7 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
     <div id="v-mat" style="display:flex;flex-direction:column;gap:16px" hidden>
       <div class="ph"><div><h1>تحليل الخامات</h1><div class="sub">تحليل بنود كل مستخلص لخامات (أسمنت، رمل، سن، حديد، طوب…) بجدول معدلات موحد — زي شيت الإكسيل بالظبط</div></div>
         <div class="tools"><button class="btn" id="matXlsx"><svg class="i"><use href="#i-dl"/></svg>Excel</button><button class="btn" id="matRates"><svg class="i"><use href="#i-gear"/></svg>جدول المعدلات والأسعار</button><button class="btn primary" id="matNew"><svg class="i"><use href="#i-plus"/></svg>تحليل مستخلص</button></div></div>
-      <div class="seg mat-co" id="matCoSeg" role="tablist" aria-label="الشركة"></div>
+      <div class="mat-top"><div class="seg mat-co" id="matCoSeg" role="tablist" aria-label="الشركة"></div><label class="mat-yr"><span>السنة</span><select id="matYr" class="cell"></select></label></div>
       <div class="kpis" id="matKpis"></div>
       <div class="fbar" id="matFbar">
         <input id="matQ" type="search" placeholder="ابحث باسم المشروع أو رقم العقد أو المستخلص أو البند…" aria-label="بحث">
@@ -7089,7 +7089,7 @@ function matTotals(a, lib){ const tot=Object.fromEntries(MAT_KEYS.map(([k])=>[k,
 const mfmt = v => { const x=Math.round(num(v)*1000)/1000; return x ? x.toLocaleString("en-US",{maximumFractionDigits:3}) : "—"; };
 function matRows(){ const lib=matLib(), q=qNorm($("#matQ").value||""), pj=$("#matProj").value, co=$("#matCo").value;
   return (state.matan||[]).map(a=>{ const v=state.invoices.find(x=>x.id===a.invoiceId), p=proj(v?.projectId||a.projectId)||{}, k=v?calc(v):null; return {a,v,p,k,...matTotals(a,lib)}; })
-    .filter(r=>(!pj||r.p.id===pj) && (!co||(r.k?.company||r.p.company||"غير محدد")===co) && (!q || qNorm(`${r.p.name||""} ${r.p.shortName||""} ${r.p.contractNo||""} ${r.v?certLabel(r.v):""} ${(r.a.items||[]).map(i=>i.desc+" "+i.type).join(" ")}`).includes(q)))
+    .filter(r=>(!pj||r.p.id===pj) && (!co||(r.k?.company||r.p.company||"غير محدد")===co) && (!state.matYr || (state.matYr==="none" ? !/^\d{4}/.test(String(r.v?.date||"")) : String(r.v?.date||"").startsWith(state.matYr))) && (!q || qNorm(`${r.p.name||""} ${r.p.shortName||""} ${r.p.contractNo||""} ${r.v?certLabel(r.v):""} ${(r.a.items||[]).map(i=>i.desc+" "+i.type).join(" ")}`).includes(q)))
     .sort((x,y)=>(pName(x.p,true)).localeCompare(pName(y.p,true),"ar") || num(x.v?.order)-num(y.v?.order)); }
 function renderMat(){
   const lib=matLib(), all=state.matan||[], cur=`<small>${esc(state.cfg.currency||"")}</small>`;
@@ -7099,6 +7099,8 @@ function renderMat(){
       .sort((a,b)=>(/الدمام/.test(a)?-1:/الدمام/.test(b)?1:/الرباط/.test(a)?-1:/الرباط/.test(b)?1:a.localeCompare(b,"ar"))), cs2=$("#matCo");
     let cv2=cs2.value; if(state.matCo0!=null){ cv2=state.matCo0; state.matCo0=null; } if(cv2 && !cs.includes(cv2)) cv2="";
     cs2.innerHTML=`<option value="">الكل</option>`+cs.map(c=>`<option ${c===cv2?"selected":""}>${esc(c)}</option>`).join(""); cs2.value=cv2;
+    { const ys=uniq(all.map(a=>String((state.invoices.find(x=>x.id===a.invoiceId)||{}).date||"").slice(0,4)).filter(y=>/^\d{4}$/.test(y))).sort().reverse(), yv=state.matYr||"", nd=all.some(a=>!/^\d{4}/.test(String((state.invoices.find(x=>x.id===a.invoiceId)||{}).date||"")));
+      $("#matYr").innerHTML=`<option value="">كل السنين</option>`+[...new Set([...ys, ...(/^\d{4}$/.test(yv)?[yv]:[])])].sort().reverse().map(y=>`<option ${y===yv?"selected":""}>${y}</option>`).join("")+(nd||yv==="none"?`<option value="none" ${yv==="none"?"selected":""}>من غير تاريخ</option>`:""); }
     $("#matCoSeg").innerHTML=[["","كل الشركات"],...cs.map(c=>[c,coShort(c)])].map(([c,l])=>`<button type="button" data-co="${esc(c)}" aria-pressed="${c===cv2}">${esc(l)}</button>`).join(""); }
   const rows=matRows(), T=Object.fromEntries(MAT_KEYS.map(([k])=>[k,rows.reduce((s,r)=>s+r.tot[k],0)])), val=rows.reduce((s,r)=>s+r.value,0), warns=rows.reduce((s,r)=>s+r.warns+(r.fresh||0),0);
   $("#matKpis").innerHTML=`
@@ -7231,7 +7233,8 @@ function matPickDialog(){
 }
 ["#matQ","#matProj","#matCo"].forEach(x=>$(x).addEventListener("input",()=>{ if(x==="#matCo"){ try{ localStorage.setItem("matCo",$("#matCo").value); }catch{} } memo.clear(); renderMat(); }));
 $("#matCoSeg").addEventListener("click",e=>{ const b=e.target.closest("[data-co]"); if(!b) return; $("#matCo").value=b.dataset.co; try{ localStorage.setItem("matCo",b.dataset.co); }catch{} memo.clear(); renderMat(); });
-try{ const c=localStorage.getItem("matCo"); if(c!=null) state.matCo0=c; }catch{}
+try{ const c=localStorage.getItem("matCo"); if(c!=null) state.matCo0=c; const y=localStorage.getItem("matYr"); if(y) state.matYr=y; }catch{}
+$("#matYr").addEventListener("change",e=>{ state.matYr=e.target.value; try{ localStorage.setItem("matYr",state.matYr); }catch{} renderMat(); });
 $("#matNew").onclick=()=>{ if(state.canWrite) matPickDialog(); };
 $("#matRates").onclick=matRatesDialog;
 $("#matTable").addEventListener("click", e=>{ const r=e.target.closest("[data-matan]"); if(!r) return; const a=(state.matan||[]).find(x=>x.id===r.dataset.matan); if(a) matDialog(a.invoiceId); });
@@ -7793,7 +7796,7 @@ document.addEventListener("click", async e=>{ const b=e.target.closest("[data-pj
 /* ===== حسابي + الاختصارات + الجديد في البرنامج ===== */
 const APP_VER = "2026.12.08";
 const CHANGELOG=[
-  ["2026.12.08","تحليل الخامات: فلتر الشركة والخرسانة الجاهزة تشغيل",["أزرار الشركة (الدمام / الرباط / كل الشركات) فوق صفحة «تحليل الخامات» — الأرقام والجدول والإكسيل بيتفلتروا على الشركة، والاختيار بيتفتكر.","الخرسانة الجاهزة بقت «تشغيل» بس: الأسمنت والحديد بيتحسبوا في البند نفسه، والرمل والسن ما بيتحسبوش لأنهم من المحطة، وم³ الخرسانة بتظهر لوحدها كتشغيل."]],
+  ["2026.12.08","تحليل الخامات: فلتر الشركة والسنة والخرسانة الجاهزة تشغيل",["أزرار الشركة (الدمام / الرباط / كل الشركات) والسنة (بتاريخ المستخلص) فوق صفحة «تحليل الخامات» — الأرقام والجدول والإكسيل بيتفلتروا على الشركة، والاختيار بيتفتكر.","الخرسانة الجاهزة بقت «تشغيل» بس: الأسمنت والحديد بيتحسبوا في البند نفسه، والرمل والسن ما بيتحسبوش لأنهم من المحطة، وم³ الخرسانة بتظهر لوحدها كتشغيل."]],
   ["2026.12.03","تقارير بشكل جديد",["صفحة «التذكيرات»: اكتب أي ميعاد (مرة واحدة أو كل شهر / 3 شهور / 6 شهور / سنة) — بيظهر في الجرس والرئيسية قبلها، وزرار «تم» بينقله للميعاد الجاي لوحده.","تقرير التأمينات وتقرير ما بعد الختامي وتقرير القوة العاملة بقوا بنفس شكل تقرير الكشف: لوجو، أرقام فوق، توزيع، وترقيم صفحات وتوقيعات.","القوة العاملة: المستخلص اللي اتسدد بيظهر جنبه زرار «تم استخراج الشهادة» — دوسة واحدة ويروح للأرشيف."]],
   ["2026.12.02","مراجعة القوة العاملة والمزامنة",["«المسدد سابقًا» في القوة العاملة بقى بيمشي برقم المستخلص، وبيخصم بس اللي اتسدد أو طلعت شهادته — وفي الحاسبة اختيار «خصم المسدد سابقًا».","صفحة القوة العاملة: نسخة للطباعة / PDF، وفلتر الشركة والإدارة والترتيب.","شريط التحديد في القوة العاملة بيعرض سداد القوة العاملة والشهادة وجاهز للدفع.","التراجع بقى بيرجّع الإجراء الجماعي كله مرة واحدة.","خانة «رابط المرفقات» في المستخلص (لينك Drive أو مسار فولدر الشبكة).","التحديث اللحظي بيرجع لوحده لما النت يرجع، ولو تعديلين اتدمجوا بيقولك أنهي مستخلص وأنهي خانة."]],
   ["2026.12.01","بطاقات وصور للواتساب",["البرنامج بيفتح من غير نت حتى لو آخر دخول كان من بدري — بالبيانات المحفوظة على الجهاز، والتعديلات بتتبعت أول ما النت يرجع.","القوة العاملة: تقدر تغيّر المستخلص المربوط، وفيه حاسبة زي التأمينات (الأساس · الضريبة · نسبة الأجور · نسبة القوة العاملة − المسدد سابقًا) وكل خاناتها بتتعدل وبتتحفظ على المستخلص.","تقرير كشف المتابعة (PDF) اتعمل من جديد: صفحة ملخص في الأول، أرقام كل كشف، التوزيع على الشركات، جدول أنضف بالأيام في المكان والمراحل كنقط، ترقيم صفحات، وخانات توقيع.","سجل المستخلصات بقى فيه عرض «بطاقات» جنب الجدول، وكل بطاقة عليها زرار «صورة» بيطلع صورة نضيفة للمستخلص تبعتها على الواتساب.","حدد كذا مستخلص ← «إرسال وطباعة» ← «صورة للواتساب (بطاقات)» = صورة واحدة فيها كلهم.","بطاقات المشاريع اتجددت: شريط فلوس العقد (اتصرف · لم يُصرف · المتبقي) وزرار «صورة» للمشروع ومستخلصاته.","نافذة المشروع أولها «الملخص المالي»: قيمة العقد، المنفذ، اللي اتصرف واللي لسه، المتبقي، الخامات، تطور التنفيذ مستخلص بمستخلص، والشهادات."]],
