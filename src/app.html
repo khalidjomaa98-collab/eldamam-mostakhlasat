@@ -463,7 +463,19 @@ fieldset.bare{border:0;padding:0;margin:0;min-width:0;display:flex;flex-directio
 .pinfo{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px 16px;font-size:.84rem;background:var(--sunk);border-radius:8px;padding:10px 12px}
 .pinfo div>span:first-child{display:block;font-size:.7rem;color:var(--faint)}
 .pinfo .w{grid-column:1/-1;font-weight:600}
-.ins-used{display:block;margin-top:6px;color:var(--warn);line-height:1.7}.ins-used .lnk{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer}
+.ins-used{display:block;margin-top:6px;color:var(--warn);line-height:1.7}
+.v-warn{display:flex;flex-direction:column;gap:6px;margin-top:10px;padding:10px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn);font-size:.85rem;font-weight:600}
+.v-warn>div{display:flex;gap:8px;align-items:flex-start}.v-warn .i{flex:none;margin-top:2px}
+.v-matprev{margin:0 0 8px;line-height:1.7}
+.tlink{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer}
+.stg-go{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px;text-align:start}
+.stg-go .i{width:13px;height:13px;opacity:0;transition:opacity .15s}
+.stg-go:hover{color:var(--accent)}.stg-go:hover .i,.stg-go:focus-visible .i{opacity:1}
+@media (hover:none){.stg-go .i{opacity:.55}}
+.ic-pl[data-move]{cursor:pointer}
+.iq-b{margin-top:4px;min-height:28px}
+.t-act{margin-inline-start:6px}
+.gp-save{margin-inline-start:auto}
 .warnline{font-size:.85rem;color:var(--bad);font-weight:600}
 .hint{font-size:.78rem;color:var(--muted);margin:0}
 .mrow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) auto auto;gap:8px;align-items:center}
@@ -3417,6 +3429,8 @@ const memo = new Map();
 const $ = s => document.querySelector(s);
 const ico = n => `<svg class="i"><use href="#i-${n}"/></svg>`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+/* «1.5م» = 1,500,000 و«250ك» = 250,000 — بيتفهم في خانات المبالغ */
+const amtParse = x => { const m=String(x??"").trim().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".").replace(/[,٬\s]/g,"").match(/^(-?\d*\.?\d+)(مليون|م|الف|ألف|ك|k|m)$/i); if(!m) return null; return Math.round(parseFloat(m[1])*(/^(مليون|م|m)$/i.test(m[2])?1e6:1e3)*100)/100; };
 const num = v => { if (typeof v === "number") return isFinite(v)?v:0; const n = parseFloat(String(v ?? "").replace(/[,٬\s]/g,"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".")); return isFinite(n) ? n : 0; };
 const has = v => v !== "" && v !== null && v !== undefined;
 const r2 = v => Math.round(num(v)*100)/100;
@@ -3525,7 +3539,8 @@ const miniStatus = (v,k,payBtn) => {
 const stageCell = (v,k) => {
   if(!k.hs) return `<span class="faint small">بدون مراحل</span>`;
   const sc = stageColor(k.stage);
-  return `<span class="stgl">${v.stage?esc(v.stage):`<span class="faint">غير محدد</span>`}</span>`;
+  const inner = v.stage?esc(v.stage):`<span class="faint">غير محدد</span>`;
+  return state.canWrite && v.paid!=="نعم" ? `<button type="button" class="stgl stg-go" data-move="${esc(v.id)}" title="اضغط لنقل المستخلص لمكان تاني أو تحديث الموقف">${inner}${ico("route")}</button>` : `<span class="stgl">${inner}</span>`;
 };
 const daysCell = k => k.days==null ? `<span class="faint">—</span>` : `<span class="dbg ${k.late?"late":""}" title="${k.late?`متأخر — أكثر من ${num(state.cfg.lateDays||30)} يوم في نفس المكان`:"عدد الأيام في المكان الحالي"}"><b class="num">${k.days}</b><small>يوم</small></span>`;
 const legendHtml = () => `<div class="legend"><span>ألوان أماكن المستخلص:</span>${(state.cfg.stages||[]).map(st=>`<span style="--sc:${stageColor(st)}"><i></i>${esc(st)}</span>`).join("")}<span style="--sc:var(--faint)"><i></i>غير محدد</span></div>`;
@@ -3768,9 +3783,10 @@ function toast(msg, o={}){ const t=$("#toast"), err=o.err ?? TOAST_ERR.test(msg)
   if(un) un.forEach(x=>{ if(!("after" in x)) x.after = x.ref.peek ? x.ref.peek() : undefined; });
   if(!err && !un) toast._last={msg, at:Date.now()};
   t.classList.toggle("err", err);
-  t.innerHTML=`${ico(err?"warn":"check")}<span></span>${un?`<button type="button" class="t-undo">${ico("undo")}تراجع</button>`:""}`; t.querySelector("span").textContent=msg;
+  t.innerHTML=`${ico(err?"warn":"check")}<span></span>${un?`<button type="button" class="t-undo">${ico("undo")}تراجع</button>`:""}${o.act?`<button type="button" class="t-undo t-act">${esc(o.act.label)}</button>`:""}`; t.querySelector("span").textContent=msg;
+  if(o.act) t.querySelector(".t-act").onclick=()=>{ hideToast(); o.act.fn(); };
   if(un) t.querySelector(".t-undo").onclick=()=>{ hideToast(); doUndo(un); };
-  t.hidden=false; try{ t.hidePopover(); t.showPopover(); }catch{} t.classList.remove("show"); void t.offsetWidth; t.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(hideToast, un?7000:err?4200:2800); }
+  t.hidden=false; try{ t.hidePopover(); t.showPopover(); }catch{} t.classList.remove("show"); void t.offsetWidth; t.classList.add("show"); clearTimeout(toast._t); toast._t=setTimeout(hideToast, un||o.act?7000:err?4200:2800); }
 function hideToast(){ const t=$("#toast"); clearTimeout(toast._t); t.hidden=true; try{ t.hidePopover(); }catch{} }
 function undoAdd(cap, ref){ if(!cap || ref.collection==="activity") return; const k=ref.collection+"/"+ref.id; if(cap.list.some(x=>x.k===k)) return;
   const prev = ref.peek ? ref.peek() : undefined; if(prev===undefined){ cap.bad=true; return; } cap.list.push({k, ref, prev}); }
@@ -4461,6 +4477,7 @@ function openDlg({title, sub, body, foot, onSubmit, onMount, remake, key, tabs})
     dlgStack.push({frag, onsubmit:form.onsubmit, dirty:formDirty, remake:dlgRemake, key:dlgKey, showTab:form._showTab, tab:frag.querySelector?.('.dtabs [aria-selected="true"]')?.dataset.dtab||"", title:frag.querySelector(".dw-h h2")?.textContent||"النافذة السابقة"}); }
   else if(!dlgRestoring) dlgStack.length=0;
   dlgRemake = remake||null; dlgKey = key||"";
+  if(/^(inv|proj|ins|mat):/.test(dlgKey)) recentAdd(dlgKey);
   const back = dlgStack.length ? `<button type="button" class="dw-back" data-back title="رجوع للنافذة اللي تحت">${ico("back")}<span>رجوع إلى <b>${esc(dlgStack.at(-1).title)}</b></span></button>` : "";
   const crumb = dlgCrumb(dlgKey);
   form.innerHTML = `<div class="dw-h">${back}${crumb}<div class="dw-ht"><div><h2 tabindex="-1" autofocus>${title}</h2>${sub?`<div class="sub">${sub}</div>`:""}</div><div class="dw-hb">${dlgHash(dlgKey)?`<button type="button" class="btn sm ghost x" data-link title="نسخ رابط ${dlgKey.startsWith("proj:")?"المشروع":dlgKey.startsWith("ins:")?"ملف التأمينات":dlgKey.startsWith("mat:")?"التحليل":"المستخلص"} — تبعته لحد أو ترجعله بعدين" aria-label="نسخ الرابط">${ico("link")}</button>`:""}<button type="button" class="btn sm ghost x" data-min title="تصغير — اللي كتبته هيفضل محفوظ وترجعله من الزرار اللي تحت" aria-label="تصغير النافذة">${ico("minus")}</button><button type="button" class="btn sm ghost x" data-close aria-label="${dlgStack.length?"إغلاق كل النوافذ":"إغلاق"}" title="${dlgStack.length?"إغلاق كل النوافذ":"إغلاق"}">${ico("x")}</button></div></div></div><div class="dw-b">${body}</div>${foot?`<div class="dw-f">${foot}</div>`:""}`;
@@ -4596,7 +4613,7 @@ const fld = (id,label,v,type="text",extra="") => `<div class="f${/\bwide\b/.test
 const sfld = (id,label,list,v,all,lab) => `<div class="f"><label for="${id}">${label}</label><select id="${id}">${opts(list,v,all,lab)}</select></div>`;
 const val = id => form.querySelector("#"+id)?.value ?? "";
 const cNum = x => { x=String(x||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[٬,\s%]/g,"").replace("٫","."); if(x==="") return ""; const n=parseFloat(x); return isFinite(n)?n:""; };
-const nval = id => { const x=val(id).trim(); return x===""?"":num(x); };
+const nval = id => { const x=val(id).trim(); if(x==="") return ""; const a=amtParse(x); return a!=null?a:num(x); };
 const footBtns = (saveTxt, delId) => state.canWrite ? `<button class="btn primary" type="submit">${ico("check")}${saveTxt}</button><span style="flex:1"></span><button class="btn ghost" type="button" data-cancel>${ico("x")}إلغاء</button>${delId?`<button class="btn danger" type="button" id="${delId}">حذف</button>`:""}` : "";
 
 /* لو حد تاني عدّل نفس المستند وانت فاتح النافذة: بناخد نسخته الأحدث ونحط عليها الخانات اللي انت غيّرتها بس
@@ -4657,6 +4674,16 @@ function confirmBtn(btn, label, onYes){
 }
 const nextOrder = arr => arr.reduce((m,x)=>Math.max(m,num(x.order)),0)+1;
 
+/* تنبيهات قبل حفظ مستخلص: أرقام شكلها غلط (مش بتمنع الحفظ — بتطلب تأكيد) */
+function amtWarns(p, k){ const w=[]; if(!p || !k.work || k.gross==null || String(k.gross)==="") return w; const g=num(k.gross);
+  if(k.prev && has(k.prev.gross)){ const pg=num(k.prev.gross);
+    if(g < pg) w.push(`القيمة التراكمية (${fmt(g)}) أقل من ${k.prev.certNo||"المستخلص السابق"} (${fmt(pg)}) — التراكمي المفروض يزيد`);
+    else if(g === pg) w.push(`القيمة التراكمية زي ${k.prev.certNo||"المستخلص السابق"} بالظبط — الصافي هيطلع صفر`);
+    else if(pg>0 && g > pg*5) w.push(`القيمة التراكمية أكبر من ${k.prev.certNo||"المستخلص السابق"} بـ ${Math.floor(g/pg)} مرات — اتأكد من عدد الأصفار`); }
+  const ct = p.reduced && num(p.totalReduced)>0 ? num(p.totalReduced) : num(p.total);
+  if(ct>0 && g > ct*1.25) w.push(`القيمة التراكمية أكبر من قيمة العقد (${fmt(ct)}) بأكتر من 25%`);
+  return w; }
+
 /* ----- المستخلص ----- */
 function invDialog(v, projectId){
   const cfg = state.cfg;
@@ -4695,9 +4722,11 @@ function invDialog(v, projectId){
           <div class="f wide" id="vDateRsnF" hidden><label for="vDateRsn">سبب تعديل تاريخ المستخلص الختامي (مطلوب — بيتسجل في سجل المراجعة وبيعيد حساب موعد التأمين النهائي)</label><input id="vDateRsn" placeholder="مثال: تصحيح حسب محضر التسليم الابتدائي"></div>
         </div>
         <div id="vProjCard"></div>
+        <div id="vWarn" class="v-warn" hidden></div>
         <div class="calcs" id="vCalc"></div>
       </section>
       <section class="sec" data-tab="data"><h3>${ico("box")}الخامات المخصومة <span class="r qadd">${["حديد","أسمنت","سولار"].map(n=>`<button type="button" class="btn sm" data-quickmat="${n}">+ ${n}</button>`).join("")}<button type="button" class="btn sm" id="addMat">+ أخرى</button></span></h3>
+        <div id="vMatPrev" class="hint v-matprev" hidden></div>
         <div id="matBox" style="display:flex;flex-direction:column;gap:8px">${matHtml()}</div>
         <div class="mattot" id="matTot"></div>
       </section>
@@ -4794,6 +4823,10 @@ function invDialog(v, projectId){
         const fd={...stripId(insF), status:val("vfStatus"), amountDue:nval("vfDue"), payReady:form.querySelector("#vfReady").checked, owner:val("vfOwner").trim(), nextDate:val("vfNext"), statusText:val("vfText").trim(), required:val("vfReq").trim()};
         if(diffList(insF0,fd,INS_SPEC).length || newLogs(insF0.log,fd.log).length) fData={...fd, updatedAt:new Date().toISOString(), updatedBy:myId||""}; }
       if(!data.certNo && isWork(data.type)){ toast("اكتب رقم المستخلص"); form._showTab?.("data"); form.querySelector("#vCert").focus(); return; }
+      { const {dupInv:dup, warnTxt:wt} = form._amtWarnState?.() || {}; const changed = !v || qNorm(v.certNo||"")!==qNorm(data.certNo) || v.projectId!==p.id || (v.type||"مستخلص أعمال")!==data.type;
+        if(dup && changed && isWork(data.type)){ toast(`${certLabel(dup)} متسجل قبل كده على العقد ده`,{err:true, act:{label:"افتح الموجود", fn:()=>invDialog(dup)}}); form._showTab?.("data"); form.querySelector("#vCert").focus(); return; }
+        const gChanged = !v || String(num(v.gross))!==String(num(data.gross)) || changed;
+        if(wt?.length && gChanged && !confirm(`اتأكد من الأرقام قبل الحفظ:\n• ${wt.join("\n• ")}\n\nتحفظ برضه؟`)){ form._showTab?.("data"); form.querySelector("#vGross").focus(); return; } }
       if(v && vDate0 && data.date!==vDate0 && isFinalInv(v)){ const rsn=val("vDateRsn").trim(); if(!rsn){ toast("اكتب سبب تعديل تاريخ المستخلص الختامي"); form._showTab?.("data"); form.querySelector("#vDateRsnF").hidden=false; form.querySelector("#vDateRsn").focus(); return; }
         data.dateLog=[...(v.dateLog||[]), {from:vDate0, to:data.date, reason:rsn, by:myId||"", at:new Date().toISOString()}]; }
       if(data.paid==="نعم" && !data.paidDate) data.paidDate = today();
@@ -4843,7 +4876,28 @@ function invDialog(v, projectId){
         const days = (!val("vStage")||!sd||paid) ? null : daysSince(sd);
         form.querySelector("#vDays").innerHTML = days==null ? `<b>${paid?"تم الصرف":"—"}</b>` : `<b class="num" style="color:${days>num(cfg.lateDays||30)?"var(--bad)":"inherit"}">${days} يوم</b>`;
         form.querySelectorAll("#addMat,[data-quickmat]").forEach(b=>b.disabled = !k.work);
+        // مستخلص جديد: ياخد الثابت من المستخلص اللي قبله على نفس العقد
+        if(!v && p && p.id!==lastPid){ lastPid=p.id;
+          const works=state.invoices.filter(x=>x.projectId===p.id && isWork(x.type));
+          if(!certTouched && !works.some(isFinalInv)){ const n=Math.max(works.length, ...works.map(certSeq).filter(x=>x!=null&&x<1e6)); form.querySelector("#vCert").value=`جاري ${n+1}`; d.certNo=`جاري ${n+1}`; }
+          const last=works.slice().sort(seqCmp).at(-1);
+          if(last && !coTouched && last.company && !val("vCompany")) form.querySelector("#vCompany").value=last.company;
+          prevSrc = last||null; }
+        { const mp=form.querySelector("#vMatPrev"), src=!v&&prevSrc&&(prevSrc.materials||[]).filter(m=>m.name).length&&!d.materials.length?prevSrc:null;
+          mp.hidden=!src; mp.innerHTML = src ? `${esc(certLabel(src))} كان مخصوم منه: ${src.materials.filter(m=>m.name).map(m=>esc(m.name)).join("، ")} — <button type="button" class="tlink" id="vMatCopy">انقلها هنا</button> <small class="faint">(وعدّل الكميات)</small>` : ""; }
+        // تكرار + أرقام شكلها غلط
+        { const cn=qNorm(val("vCert").trim()), ty=val("vType")||"مستخلص أعمال";
+          dupInv = p && cn ? state.invoices.find(x=>x.id!==v?.id && x.projectId===p.id && qNorm(x.certNo||"")===cn && (x.type||"مستخلص أعمال")===ty) : null;
+          const w=[]; if(dupInv) w.push(`${esc(certLabel(dupInv))} متسجل قبل كده على العقد ده — <button type="button" class="tlink" data-dupinv="${esc(dupInv.id)}">افتح الموجود</button>`);
+          warnTxt = amtWarns(p, k); w.push(...warnTxt.map(esc));
+          const wb=form.querySelector("#vWarn"); wb.hidden=!w.length; wb.innerHTML=w.map(x=>`<div>${ico("warn")}<span>${x}</span></div>`).join(""); }
       };
+      let lastPid = v ? v.projectId : "", certTouched = !!v, coTouched = !!v, prevSrc = null, dupInv = null, warnTxt = [];
+      form.querySelector("#vCert").addEventListener("input",()=>{ certTouched=true; });
+      form.querySelector("#vCompany").addEventListener("change",()=>{ coTouched=true; });
+      form.querySelector("#vWarn").addEventListener("click",e=>{ const b=e.target.closest("[data-dupinv]"); if(b){ const x=state.invoices.find(y=>y.id===b.dataset.dupinv); if(x) invDialog(x); } });
+      form.querySelector("#vMatPrev").addEventListener("click",e=>{ if(!e.target.closest("#vMatCopy")||!prevSrc) return; d.materials=prevSrc.materials.filter(m=>m.name).map(m=>({name:m.name, qty:m.qty??"", price:m.price??""})); form.querySelector("#matBox").innerHTML=matHtml(); matTotal(); refresh(); toast(`اتنقلت خامات ${certLabel(prevSrc)} — راجع الكميات`); });
+      form._amtWarnState = () => ({dupInv, warnTxt});
       ["vContract","vCert","vType","vGross","vStageDate","vPaid"].forEach(id=>form.querySelector("#"+id).addEventListener("input",refresh));
       if(v && vDate0 && isFinalInv(v)){ const sh=()=>{ form.querySelector("#vDateRsnF").hidden = val("vDate")===vDate0; }; form.querySelector("#vDate").addEventListener("input",sh); form.querySelector("#vDate").addEventListener("change",sh); }
       form.querySelector("#vStage").addEventListener("change", e => { if(e.target.value!==origStage) form.querySelector("#vStageDate").value = today(); refresh(); });
@@ -4979,7 +5033,7 @@ function projDialog(p){
     foot: footBtns("حفظ المشروع", p?"jDel":""),
     onSubmit: async () => {
       const no = val("jNo").trim();
-      if(realId(no) && state.projects.some(x=>x.id!==p?.id && String(x.contractNo||"").trim()===no)){ toast("رقم العقد مسجل لمشروع آخر"); return; }
+      { const dupP = realId(no) && state.projects.find(x=>x.id!==p?.id && String(x.contractNo||"").trim()===no); if(dupP){ toast(`رقم العقد مسجل لمشروع تاني: ${pName(dupP,true)}`,{err:true, act:{label:"افتح المشروع", fn:()=>projDialog(dupP)}}); return; } }
       if(!val("jName").trim()){ toast("اكتب اسم المشروع"); return; }
       if(form.querySelector("#jRedOn").checked && !(num(val("jRed"))>0)){ toast("اكتب قيمة العقد بعد التخفيض"); form.querySelector("#jRed").focus(); return; }
       const data = {...stripId(d), contractNo:no, name:val("jName").trim(), shortName:val("jShort").trim(), location:val("jLoc").trim(), dept:val("jDept"), company:val("jCompany"),
@@ -6147,8 +6201,25 @@ function insRowHtml(r,p){ { const cfg=state.cfg; p=p||{}; const tone=insTone(r.s
         <td class="stc">${r.status?`<span class="ist-s ist-c"><i></i>${esc(r.status)}</span>`:`<span class="faint small">بدون حالة</span>`}${(()=>{ const d=insDays(r); return d!=null&&r.statusDate?`<span class="ins-age ${d>30?"old":d>14?"mid":""}" title="في الحالة دي من ${dmy(r.statusDate)}">${d} يوم</span>`:""; })()}${txt?`<div class="ins-det" title="${esc(txt)}">${esc(txt)}</div>`:""}</td>
         <td><span class="num">${esc(realId(p.insFileNo)||r.fileNo||"—")}</span>${reqs.length?`<div class="sub2" title="${esc(reqs.map(x=>x.no+(x.subject?" — "+x.subject:"")).join("\n"))}">${reqs.length} طلب</div>`:""}</td>
         <td class="n">${num(r.amountDue)?`<b>${money(r.amountDue)}</b>`:"<span class='faint'>—</span>"}</td>
-        <td class="nx">${r.nextDate?`<span class="dte ${late?"ins-late":""}">${dmy(r.nextDate)}</span>`:"<span class='faint'>—</span>"}${r.owner?`<div class="sub2">${esc(r.owner)}</div>`:""}</td>
+        <td class="nx">${r.nextDate?`<span class="dte ${late?"ins-late":""}">${dmy(r.nextDate)}</span>`:"<span class='faint'>—</span>"}${r.owner?`<div class="sub2">${esc(r.owner)}</div>`:""}${state.canWrite?`<div><button type="button" class="btn sm ghost iq-b" data-insq="${esc(r.id)}" title="سجّل متابعة من غير ما تفتح الملف">${ico("plus")}متابعة</button></div>`:""}</td>
         <td class="ins-sm">${r.required?`<div class="ins-1" title="${esc(r.required)}">${esc(r.required)}</div>`:"<span class='faint'>—</span>"}${state.insFilter.status==="__done"&&state.canWrite?`<div><button type="button" class="btn sm ghost unarch" data-unarch-ins="${esc(r.id)}">${ico("undo")}رجوع للجارية</button></div>`:""}</td></tr>`; } }
+/* متابعة سريعة: سطر في سجل الملف + الموعد الجاي + الحالة، من غير ما تفتح الملف كله */
+function insQuick(r){ const p=proj(r.projectId)||{}, iv=state.invoices.find(x=>x.id===r.invoiceId);
+  const last=(r.log||[]).at(-1);
+  openDlg({ title:"متابعة سريعة", sub:`ملف تأمينات · ${esc(pName(p,true))}${iv?` · ${esc(certLabel(iv))}`:""}`,
+    body:`<section class="sec"><div class="fields">
+        <div class="f wide"><label for="qqNote">اللي حصل في المتابعة</label><textarea id="qqNote" rows="3" placeholder="اكتب ما تم… هيتسجل باسمك وبتاريخ النهارده"></textarea></div>
+        <div class="f"><label for="qqSt">الحالة</label><select id="qqSt">${opts(uniq([...(state.cfg.insStatuses||[]), r.status].filter(Boolean)), r.status, "بدون حالة")}</select></div>
+        ${fld("qqNext","موعد المتابعة الجاية",r.nextDate||"","date")}
+      </div>${last?`<p class="hint">آخر متابعة (${dmy(last.date)} · ${esc(who(last.by))}): ${esc(last.text)}</p>`:""}</section>`,
+    foot: footBtns("حفظ المتابعة"),
+    onMount:()=>setTimeout(()=>form.querySelector("#qqNote")?.focus(),60),
+    onSubmit: async()=>{ const t=val("qqNote").trim(), st=val("qqSt"), nx=val("qqNext");
+      if(!t && st===(r.status||"") && nx===(r.nextDate||"")){ toast("اكتب المتابعة أو غيّر الحالة أو الموعد"); form.querySelector("#qqNote").focus(); return; }
+      const data={...stripId(r), log:[...(r.log||[]), ...(t?[{date:today(), by:myId||"", text:t}]:[])], status:st, nextDate:nx, updatedAt:new Date().toISOString(), updatedBy:myId||""};
+      if(await save(db.collection("insurance").doc(r.id), rebase(state.ins, r.id, r, data))){ dlg.close(); toast("اتسجلت المتابعة");
+        const ch=[...(t?[`متابعة: ${t}`]:[]), ...(st!==(r.status||"")?[`الحالة ← ${st||"بدون"}`]:[]), ...(nx!==(r.nextDate||"")?[`الموعد الجاي ← ${nx?dmy(nx):"بدون"}`]:[])];
+        logAct(`متابعة ملف تأمينات ${pName(p,true)}${iv?` · ${certLabel(iv)}`:""} — ${ch.join(" | ")}`, r.invoiceId, r.projectId); } } }); }
 function insAfterRender(){
   const sugg = state.invoices.filter(v=>calc(v).insLabel==="لم يتم استخراج الشهادة" && !insForInv(v.id)).sort((a,b)=>num(b.order)-num(a.order));
   $("#insSuggestP").hidden = !sugg.length;
@@ -6248,7 +6319,7 @@ function insDialog(r, preId){
           // المستخلص اللي عليه ملف بالفعل: قول ده وافتح الملف الموجود بدل ما الاختيار يبقى مقفول وخلاص
           const uh=form.querySelector("#nUsed"), used=list.map(v=>[v,state.ins.find(x=>x.invoiceId===v.id && x.id!==r?.id)]).filter(x=>x[1]);
           uh.hidden=!used.length;
-          uh.innerHTML = used.map(([v,x])=>`${esc(certLabel(v))} عليه ملف تأمينات بالفعل${x.status?` (${esc(x.status)})`:""} — <button type="button" class="lnk" data-oins="${esc(x.id)}">افتح الملف</button>`).join("<br>");
+          uh.innerHTML = used.map(([v,x])=>`${esc(certLabel(v))} عليه ملف تأمينات بالفعل${x.status?` (${esc(x.status)})`:""} — <button type="button" class="tlink" data-oins="${esc(x.id)}">افتح الملف</button>`).join("<br>");
           uh.querySelectorAll("[data-oins]").forEach(b=>b.onclick=()=>{ const x=state.ins.find(y=>y.id===b.dataset.oins); if(x) insDialog(x); }); }
         { const rs=form.querySelector("#nRaiseSel"), orig=list.find(v=>v.id===form.querySelector("#nInvSel").value);
           if(!raiseTouched){ const g = d.raiseInvoiceId && refs.some(v=>v.id===d.raiseInvoiceId) ? d.raiseInvoiceId : (raiseRefFor(orig,null)?.id||""); d.raiseInvoiceId=g; }
@@ -6982,6 +7053,34 @@ $("#bulk").addEventListener("click", e=>{ const b=e.target.closest("[data-bulk]"
   if(k==="fill"){ fillDialog(); return; }
   askBulk(k); });
 document.addEventListener("keydown", e=>{ if((e.key==="Enter"||e.key===" ") && e.target.matches?.("[data-pipe]")){ e.preventDefault(); e.target.click(); return; } if(e.key==="Enter" && e.target.matches?.("tr[data-inv]")){ const v=state.invoices.find(x=>x.id===e.target.dataset.inv); if(v) invDialog(v); return; } if((e.key==="Enter"||e.key===" ") && e.target.matches?.(".pc2")){ e.preventDefault(); const p=proj(e.target.dataset.proj); if(p) projDialog(p); } });
+/* فلاتر مفضلة في باقي الصفحات (زي كشف المتابعة): بتحفظ قيم خانات شريط الفلاتر، وبترجعها بضغطة — على الجهاز ده بس */
+(function gpSetup(){
+  const PAGES={inv:"#v-inv .fbar", proj:"#v-proj .fbar", ins:"#v-ins .fbar", co:"#v-co .fbar", mp:"#v-mp .fbar", paylog:"#v-paylog .fbar"};
+  const key=pg=>"gp:"+pg, get=pg=>{ try{ return JSON.parse(localStorage.getItem(key(pg))||"[]"); }catch{ return []; } }, put=(pg,a)=>{ try{ localStorage.setItem(key(pg),JSON.stringify(a)); }catch{} };
+  const fields=fb=>[...fb.querySelectorAll("select[id], input[id]:not([type=checkbox]), input[id][type=checkbox]")].filter(x=>!x.closest(".gp-box"));
+  const snap=fb=>({f:Object.fromEntries(fields(fb).map(x=>[x.id, x.type==="checkbox"?x.checked:x.value])), seg:Object.fromEntries([...fb.querySelectorAll(".seg[id]")].map(g=>[g.id, g.querySelector('[aria-pressed="true"],[aria-selected="true"]')?.dataset.v??null]))});
+  const same=(a,b)=>JSON.stringify(a.f)===JSON.stringify(b.f) && JSON.stringify(a.seg||{})===JSON.stringify(b.seg||{});
+  const label=(fb,sn)=>{ const parts=[]; fields(fb).forEach(x=>{ const v=sn.f[x.id]; if(x.type==="checkbox"){ if(v) parts.push((x.closest("label")?.textContent||"").trim()); return; } if(!v) return; if(x.tagName==="SELECT"){ const o=[...x.options].find(o=>o.value===v); if(o && o.index>0) parts.push(o.textContent.trim()); } else parts.push(`«${v}»`); });
+    Object.entries(sn.seg||{}).forEach(([id,v])=>{ const b=fb.querySelector(`#${id} [data-v="${CSS.escape(v??"")}"]`); if(v && b) parts.push(b.textContent.replace(/\d[\d,]*/g,"").trim()); }); return parts.slice(0,3).join(" + "); };
+  const apply=(fb,sn)=>{ Object.entries(sn.seg||{}).forEach(([id,v])=>{ const b=fb.querySelector(`#${id} [data-v="${CSS.escape(v??"")}"]`); if(b && b.getAttribute("aria-pressed")!=="true") b.click(); });
+    fields(fb).forEach(x=>{ if(!(x.id in sn.f)) return; const v=sn.f[x.id]; if(x.type==="checkbox"){ if(x.checked!==!!v){ x.checked=!!v; x.dispatchEvent(new Event("change",{bubbles:true})); } return; } if(x.value===v) return; x.value=v; x.dispatchEvent(new Event("input",{bubbles:true})); x.dispatchEvent(new Event("change",{bubbles:true})); }); };
+  Object.entries(PAGES).forEach(([pg,sel])=>{ const fb=document.querySelector(sel); if(!fb) return;
+    const box=document.createElement("div"); box.className="pres gp-box"; box.hidden=true; fb.after(box);
+    const btn=document.createElement("button"); btn.type="button"; btn.className="btn sm ghost gp-save"; btn.title="احفظ الفلاتر الحالية كزرار ترجعله بضغطة"; btn.innerHTML=`${ico("plus")}حفظ كمفضلة`; fb.appendChild(btn);
+    const draw=()=>{ const ps=get(pg), cur=snap(fb); box.hidden=!ps.length;
+      box.innerHTML = ps.length ? `<span class="pres-l">${ico("flag")}المفضلة</span>` + ps.map((x,i)=>`<span class="svp ${same(x,cur)?"on":""}"><button type="button" data-gpa="${i}" title="تطبيق «${esc(x.name)}»">${esc(x.name)}</button><button type="button" class="px" data-gpx="${i}" aria-label="حذف ${esc(x.name)}" title="حذف من المفضلة">${ico("x")}</button></span>`).join("") : ""; };
+    btn.onclick=()=>{ const sn=snap(fb), name=(prompt("اسم المفضلة:", label(fb,sn)||"الكل")||"").trim(); if(!name) return; put(pg,[...get(pg).filter(x=>x.name!==name), {name, ...sn}]); draw(); toast(`اتحفظت «${name}» في المفضلة`); };
+    box.addEventListener("click",e=>{ const a=e.target.closest("[data-gpa]"), x=e.target.closest("[data-gpx]");
+      if(a){ const ps=get(pg), it=ps[+a.dataset.gpa]; if(it){ apply(fb,it); setTimeout(draw,50); } return; }
+      if(x){ const ps=get(pg); ps.splice(+x.dataset.gpx,1); put(pg,ps); draw(); } });
+    fb.addEventListener("input",()=>setTimeout(draw,0)); fb.addEventListener("change",()=>setTimeout(draw,0)); fb.addEventListener("click",()=>setTimeout(draw,30));
+    draw(); });
+})();
+/* Ctrl+S (أو ⌘S) = حفظ النافذة المفتوحة */
+document.addEventListener("keydown", e=>{ if(!(e.ctrlKey||e.metaKey) || e.altKey || (e.key||"").toLowerCase()!=="s" && e.code!=="KeyS") return;
+  e.preventDefault(); if(!dlg.open || !state.canWrite) return; const sb=form.querySelector('.dw-f button[type=submit], button[type=submit]'); if(!sb || sb.disabled) return;
+  document.activeElement?.blur?.(); form.requestSubmit(sb); });
+document.addEventListener("focusout", e=>{ const t=e.target; if(!t.matches?.("input[data-numf]")) return; const a=amtParse(t.value); if(a==null) return; t.value=fmt(a); t.dispatchEvent(new Event("input",{bubbles:true})); });
 /* quick search */
 const cmd=$("#cmd"); let cmdItems=[], cmdIdx=0;
 function openCmd(){ $("#cmdIn").value=""; renderCmd(); if(!cmd.open) cmd.showModal(); $("#cmdIn").focus(); }
@@ -7009,10 +7108,19 @@ function shSetup(){
     if(e.target.closest("[data-shclr]")){ try{ localStorage.removeItem("sh:"+cur.id); }catch{} pop.hidden=true; } });
   window.addEventListener("resize",()=>{ pop.hidden=true; }); document.addEventListener("scroll",()=>{ if(!pop.hidden && cur){ if(document.activeElement===cur) show(cur); else pop.hidden=true; } },true);
 }
+/* آخر حاجات فتحتها (على الجهاز ده بس) */
+function recentGet(){ try{ return JSON.parse(localStorage.getItem("recentDlg")||"[]"); }catch{ return []; } }
+function recentAdd(k){ try{ localStorage.setItem("recentDlg", JSON.stringify([k, ...recentGet().filter(x=>x!==k)].slice(0,10))); }catch{} }
+function recentItems(){ return recentGet().map(k=>{ const [t,id]=[k.slice(0,k.indexOf(":")), k.slice(k.indexOf(":")+1)];
+    if(t==="inv"){ const v=state.invoices.find(x=>x.id===id); if(!v) return null; const kk=calc(v); return {t:"v",id,title:`${certLabel(v)} · ${pName(kk.p,true)}`,sub:`فتحته قريب · مستخلص · ${fmt(kk.net)}`,rec:1}; }
+    if(t==="proj"){ const p=proj(id); return p?{t:"p",id,title:pName(p,true),sub:`فتحته قريب · مشروع${realId(p.contractNo)?" · عقد "+p.contractNo:""}`,rec:1}:null; }
+    if(t==="ins"){ const r=state.ins.find(x=>x.id===id); if(!r) return null; const p=proj(r.projectId)||{}; return {t:"i",id,title:`ملف تأمينات · ${pName(p,true)}`,sub:`فتحته قريب · ${r.status||"بدون حالة"}`,rec:1}; }
+    if(t==="mat"){ const v=state.invoices.find(x=>x.id===id); if(!v) return null; return {t:"m",id,title:`تحليل خامات · ${certLabel(v)} · ${pName(proj(v.projectId),true)}`,sub:"فتحته قريب · تحليل الخامات",rec:1}; }
+    return null; }).filter(Boolean).slice(0,6); }
 function renderCmd(){
   const raw=$("#cmdIn").value.trim(), q=qNorm(raw), res=[];
   const hit = t => !q || q.split(" ").every(w=>qNorm(t).includes(w));
-  if(!q){ shGet("cmdIn").forEach(h=>res.push({t:"h",id:h,title:h,sub:"بحث سابق"})); }
+  if(!q){ res.push(...recentItems()); shGet("cmdIn").slice(0,4).forEach(h=>res.push({t:"h",id:h,title:h,sub:"بحث سابق"})); }
   state.projects.filter(p=>hit(`${p.name} ${p.shortName} ${p.contractNo} ${p.location} ${p.boqNo} ${p.unifiedCode} ${p.dept} ${p.company} ${p.insFileNo}`)).slice(0,q?6:3)
     .forEach(p=>res.push({t:"p",id:p.id,title:pName(p,true),sub:`مشروع · عقد ${p.contractNo} · ${p.location||""}`}));
   if(q) state.invoices.filter(v=>qMatch(v,calc(v),q))
@@ -7022,12 +7130,12 @@ function renderCmd(){
   if(state.canWrite){ if(!q||"مستخلص جديد".includes(raw)) res.push({t:"a",id:"newInv",title:"مستخلص جديد",sub:"إضافة"}); if(!q||"مشروع جديد".includes(raw)) res.push({t:"a",id:"newProj",title:"مشروع جديد",sub:"إضافة"}); }
   cmdItems=res; cmdIdx=0; paintCmd();
 }
-function paintCmd(){ $("#cmdList").innerHTML = cmdItems.length ? cmdItems.map((r,i)=>`<li><button type="button" data-ci="${i}" aria-selected="${i===cmdIdx}">${ico(r.t==="p"?"bld":r.t==="v"?"doc":r.t==="i"?"shield":r.t==="h"?"clock":"plus")}<span style="min-width:0"><b>${esc(r.title)}</b><div class="k">${esc(r.sub)}</div></span></button></li>`).join("") : `<li class="empty" style="padding:20px">لا توجد نتائج</li>`;
+function paintCmd(){ $("#cmdList").innerHTML = cmdItems.length ? cmdItems.map((r,i)=>`<li><button type="button" data-ci="${i}" aria-selected="${i===cmdIdx}">${ico(r.t==="p"?"bld":r.t==="v"?"doc":r.t==="i"?"shield":r.t==="m"?"box":r.t==="h"?"clock":"plus")}<span style="min-width:0"><b>${esc(r.title)}</b><div class="k">${esc(r.sub)}</div></span></button></li>`).join("") : `<li class="empty" style="padding:20px">لا توجد نتائج</li>`;
   $("#cmdList").querySelector('[aria-selected="true"]')?.scrollIntoView({block:"nearest"}); }
 function runCmd(i){ const r=cmdItems[i]; if(!r) return;
   if(r.t==="h"){ $("#cmdIn").value=r.id; renderCmd(); $("#cmdIn").focus(); return; }
   { const q=$("#cmdIn").value.trim(); if(q.length>=2) shAdd("cmdIn", q); }
-  cmd.close(); if(r.t==="i"){ const x=state.ins.find(y=>y.id===r.id); if(x) insDialog(x); return; } if(r.t==="p") projDialog(proj(r.id)); else if(r.t==="v") invDialog(state.invoices.find(x=>x.id===r.id)); else if(r.id==="newInv") invDialog(); else projDialog(); }
+  cmd.close(); if(r.t==="m"){ matDialog(r.id); return; } if(r.t==="i"){ const x=state.ins.find(y=>y.id===r.id); if(x) insDialog(x); return; } if(r.t==="p") projDialog(proj(r.id)); else if(r.t==="v") invDialog(state.invoices.find(x=>x.id===r.id)); else if(r.id==="newInv") invDialog(); else projDialog(); }
 $("#cmdIn").addEventListener("input",()=>{ memo.clear(); renderCmd(); });
 shSetup();
 $("#cmdIn").addEventListener("keydown",e=>{ if(e.key==="ArrowDown"){cmdIdx=Math.min(cmdItems.length-1,cmdIdx+1);paintCmd();e.preventDefault();} else if(e.key==="ArrowUp"){cmdIdx=Math.max(0,cmdIdx-1);paintCmd();e.preventDefault();} else if(e.key==="Enter"){runCmd(cmdIdx);e.preventDefault();} });
@@ -7385,6 +7493,7 @@ document.addEventListener("click", e=>{
       const w=state.canWrite, sts=uniq([...(state.cfg.insStatuses||[]), r.status].filter(Boolean));
       return `<div class="ctx-h"><b>ملف تأمينات — ${esc(r.status||"بدون حالة")}</b><small>${esc(pName(p,true))}</small></div>`
         + item("openIns","shield","فتح ملف التأمينات") + (iv?item("openInvOfIns","doc","فتح المستخلص"):"") + (p.id?item("openProj","bld","فتح المشروع"):"")
+        + (w?item("insQuick","plus","متابعة سريعة"):"")
         + (w?sep + `<div class="ctx-sub">غيّر الحالة</div><div class="ctx-sts">${sts.map(x=>`<button type="button" role="menuitem" class="ctx-st ${x===r.status?"on":""}" data-ctx="insSt" data-v="${esc(x)}">${esc(x)}</button>`).join("")}</div>`
           + item("insReady",r.payReady?"x":"money",r.payReady?"شيل «جاهز للدفع»":"جاهز فعليًا للدفع")
           + item("insClaim","print","نموذج مطالبة تأمينات (PDF)") + (insCertDone(r)?item("unarchIns","undo","رجوع للجارية (من الأرشيف)"):""):"")
@@ -7412,6 +7521,7 @@ document.addEventListener("click", e=>{
     else if(a==="newInv" && p) invDialog(null, p.id);
     else if(a==="move") moveDialog(v.id);
     else if(a==="openIns") insDialog(r);
+    else if(a==="insQuick") insQuick(r);
     else if(a==="openInvOfIns"){ const iv=state.invoices.find(x=>x.id===r.invoiceId); if(iv) invDialog(iv); }
     else if(["mpSt","mpReady","mpPaid","mpUnpaid","mpOff"].includes(a)){
       const ch = a==="mpSt" ? {mpStatus:b.dataset.v} : a==="mpReady" ? {mpPayReady:!v.mpPayReady} : a==="mpPaid" ? {mpPaidDate:today()} : a==="mpUnpaid" ? {mpPaidDate:""} : {showMp:false};
@@ -7703,7 +7813,7 @@ document.addEventListener("click", e=>{
 function invCard(v){ const k=calc(v), p=k.p||{}, cur=esc(state.cfg.currency||"ج.م"), paid=v.paid==="نعم";
   const kv=[k.work&&k.gross!=null&&Math.abs(num(k.gross)-num(k.net))>0.5?["الإجمالي التراكمي",fmt(k.gross)]:null, k.mat?["بعد خصم الخامات",fmt(k.afterMat)]:null, has(v.bankExpected)&&num(v.bankExpected)?["المتوقع للبنك",fmt(v.bankExpected)]:null, k.exec!=null?["نسبة التنفيذ",Math.round(k.exec*100)+"%"]:null].filter(Boolean);
   const place = paid ? `<span class="ic-pl ok">${ico("check")}تم الصرف${v.paidDate?` · <span class="dte">${dmy(v.paidDate)}</span>`:""}</span>`
-    : k.hs && v.stage ? `<span class="ic-pl ${k.late?"bad":""}">${ico("route")}${esc(v.stage)}${k.days!=null?` · منذ <b class="num">${k.days}</b> يوم`:""}</span>` : `<span class="ic-pl dim">${ico("route")}${k.hs?"المكان مش متسجل":"جهة بدون مراحل"}</span>`;
+    : k.hs && v.stage ? `<span class="ic-pl ${k.late?"bad":""}" ${state.canWrite?`data-move="${esc(v.id)}" role="button" title="اضغط لنقل المستخلص أو تحديث الموقف"`:""}>${ico("route")}${esc(v.stage)}${k.days!=null?` · منذ <b class="num">${k.days}</b> يوم`:""}</span>` : `<span class="ic-pl dim">${ico("route")}${k.hs?"المكان مش متسجل":"جهة بدون مراحل"}</span>`;
   return `<article class="ivc ${state.sel.has(v.id)?"picked":""} ${paid?"is-paid":k.late?"is-late":""}" data-inv="${esc(v.id)}" tabindex="0" style="--cc:${coVar(k.company)}">
     <div class="ic-h"><span class="cert ${k.work?"":"ret"}">${esc(certLabel(v))}</span>${v.date&&/^\d{4}/.test(v.date)?`<span class="ic-d dte">${dmy(v.date)}</span>`:""}${state.canWrite?`<label class="pcsel" title="تحديد"><input type="checkbox" class="selbox" data-sel="${esc(v.id)}" ${state.sel.has(v.id)?"checked":""} aria-label="تحديد ${esc(certLabel(v))}"></label>`:""}</div>
     <div class="ic-p"><b title="${esc(p.name||"")}">${esc(pName(p,true))}</b><small>${esc(p.location||"—")} · ${coTag(k.company)}${realId(p.contractNo)?` · عقد <span class="code">${esc(p.contractNo)}</span>`:""}</small></div>
@@ -7852,8 +7962,9 @@ async function projShareImage(p){
 document.addEventListener("click", async e=>{ const b=e.target.closest("[data-pjshare]"); if(!b) return; e.preventDefault(); e.stopPropagation(); const p=proj(b.dataset.pjshare); if(!p) return;
   const blob=await projShareImage(p); shareImgDialog(blob, `مشروع-${(p.shortName||p.name||"").slice(0,30).replace(/[\\/:*?"<>|]/g,"")}.png`, pName(p,true)); }, true);
 /* ===== حسابي + الاختصارات + الجديد في البرنامج ===== */
-const APP_VER = "2026.12.08";
+const APP_VER = "2026.12.19";
 const CHANGELOG=[
+  ["2026.12.19","استخدام أسهل وأخطاء أقل",["مستخلص جديد: رقمه بيتكتب لوحده (جاري N+1)، والشركة بتتاخد من المستخلص اللي قبله، وزرار «انقلها هنا» بينقل الخامات المخصومة منه.","لو المستخلص متسجل قبل كده على نفس العقد البرنامج بيقولك وبيفتحلك الموجود — ونفس الكلام لرقم عقد مسجل لمشروع تاني، ولملف تأمينات موجود على المستخلص.","تنبيه قبل الحفظ لو الرقم شكله غلط: التراكمي أقل من اللي قبله أو زيه، أو أكبر بكتير (أصفار زيادة)، أو أكبر من قيمة العقد بأكتر من 25%.","خانات المبالغ: اكتب «1.5م» تبقى 1,500,000 و«250ك» تبقى 250,000.","دوس على مكان المستخلص في الكشف أو الكارت ← تسجيل حركة / نقل لمكان على طول.","زرار «متابعة» في كل ملف تأمينات (وفي الكليك يمين): تكتب اللي حصل وتغيّر الحالة والموعد من غير ما تفتح الملف.","البحث السريع (Ctrl K) بيعرض آخر حاجات فتحتها.","«حفظ كمفضلة» للفلاتر بقى في المستخلصات والمشاريع والتأمينات والقوة العاملة وما بعد الختامي وسجل الصرف.","Ctrl+S بيحفظ أي نافذة مفتوحة."]],
   ["2026.12.08","تحليل الخامات: فلتر الشركة والسنة والخرسانة الجاهزة تشغيل",["خانة «جاهزة» اتشالت من البنود: الخرسانة الجاهزة بتتعرف من البند نفسه (نوعه فيه معدل خرسانة جاهزة أو وصفه فيه «خرسانة جاهزة»)، وكلها م³ بسعر تشغيل واحد من غير فئات محتوى.","نسبة الخامات من المستخلص قبل الضريبة لكل مستخلص ومشروع وللكل — والضريبة من خانة «نسبة الضريبة %» الجديدة في بيانات المشروع (لازم تتكتب، ولو مفيش اكتب 0).","Excel تحليل الخامات اتعمل من جديد بتنسيق كامل: تختار المشاريع اللي عايزها، وفيه الخامات المجمعة، وملخص لكل مستخلص بنسبة الخامات، وتفصيل البنود، وجدول المعدلات.","أزرار الشركة (الدمام / الرباط / كل الشركات) والسنة (بتاريخ المستخلص) فوق صفحة «تحليل الخامات» — الأرقام والجدول والإكسيل بيتفلتروا على الشركة، والاختيار بيتفتكر.","الخرسانة الجاهزة بقت «تشغيل» بس: الأسمنت والحديد بيتحسبوا في البند نفسه، والرمل والسن ما بيتحسبوش لأنهم من المحطة، وم³ الخرسانة بتظهر لوحدها كتشغيل."]],
   ["2026.12.03","تقارير بشكل جديد",["صفحة «التذكيرات»: اكتب أي ميعاد (مرة واحدة أو كل شهر / 3 شهور / 6 شهور / سنة) — بيظهر في الجرس والرئيسية قبلها، وزرار «تم» بينقله للميعاد الجاي لوحده.","تقرير التأمينات وتقرير ما بعد الختامي وتقرير القوة العاملة بقوا بنفس شكل تقرير الكشف: لوجو، أرقام فوق، توزيع، وترقيم صفحات وتوقيعات.","القوة العاملة: المستخلص اللي اتسدد بيظهر جنبه زرار «تم استخراج الشهادة» — دوسة واحدة ويروح للأرشيف."]],
   ["2026.12.02","مراجعة القوة العاملة والمزامنة",["«المسدد سابقًا» في القوة العاملة بقى بيمشي برقم المستخلص، وبيخصم بس اللي اتسدد أو طلعت شهادته — وفي الحاسبة اختيار «خصم المسدد سابقًا».","صفحة القوة العاملة: نسخة للطباعة / PDF، وفلتر الشركة والإدارة والترتيب.","شريط التحديد في القوة العاملة بيعرض سداد القوة العاملة والشهادة وجاهز للدفع.","التراجع بقى بيرجّع الإجراء الجماعي كله مرة واحدة.","خانة «رابط المرفقات» في المستخلص (لينك Drive أو مسار فولدر الشبكة).","التحديث اللحظي بيرجع لوحده لما النت يرجع، ولو تعديلين اتدمجوا بيقولك أنهي مستخلص وأنهي خانة."]],
@@ -7926,6 +8037,7 @@ document.addEventListener("click",e=>{
   if(e.target.closest("#stPop")) return;
   const pd=e.target.closest("[data-paid]"); if(pd){ quickPaid(pd); return; }
   const mvb=e.target.closest("[data-move]"); if(mvb){ if(state.canWrite) moveDialog(mvb.dataset.move); return; }
+  const iqb=e.target.closest("[data-insq]"); if(iqb){ const r=state.ins.find(x=>x.id===iqb.dataset.insq); if(r && state.canWrite) insQuick(r); return; }
   const pp=e.target.closest("[data-pipe]"); if(pp){ e.stopPropagation(); state.satFilter.stage = msToggle(state.satFilter.stage, pp.dataset.pipe); satChanged(); return; }
   const gtb=e.target.closest("[data-gotab]"); if(gtb){ state.tab=gtb.dataset.gotab; render(); window.scrollTo(0,0); markEnter(); return; }
   const mst=e.target.closest("[data-mvstage]"); if(mst){ state.mv.stage=mst.dataset.mvstage; mvChanged(); $("#mvList").scrollIntoView({behavior:"smooth",block:"start"}); return; }
