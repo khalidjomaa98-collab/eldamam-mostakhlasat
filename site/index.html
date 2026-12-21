@@ -3143,6 +3143,11 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
 }
 /* النوافذ: الخمس خانات في سطر واحد بدل خانة لوحدها */
 @media (min-width:1000px){ .dw .fields:has(#vDate){grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr) minmax(0,1fr)} .dw .fields:has(#vDate)>.f>label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} }
+/* ===== السرعة: اللي بره الشاشة بيترسم لما توصله بس ===== */
+.lz{display:none!important}
+#acList .aci{content-visibility:auto;contain-intrinsic-size:auto 74px}
+.pc2{content-visibility:auto;contain-intrinsic-size:auto 400px}
+@media (max-width:820px){ #invTable tbody,#satList tr.r,#plTable tbody>tr,#insT tbody>tr,#mpTable tbody>tr{content-visibility:auto;contain-intrinsic-size:auto 220px} }
 </style>
 <style>
 [hidden]{display:none!important}
@@ -3295,6 +3300,8 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
   }
   /* نقطة بداية الجلب (lastSync) بتتقدم من pull() بس — مش من نتيجة رفع تعديلك ولا من التحديث اللحظي،
      عشان ما نفوّتش تعديلات الزملاء اللي حصلت وقت الانقطاع */
+  /* نعيد رسم الشاشة بس لو اللي ظاهر للمستخدم اتغيّر فعلاً */
+  const seenJ = k => { const v = view(k); return v == null ? "" : J(v); };
   function applyServerRow(r, fromPull){
     const k = K(r.collection, r.id), cur = server.get(k);
     if(cur && cur.version > r.version) return false;
@@ -3328,8 +3335,9 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
       } else { cursor = last; strict = false; }
     }
     const changed = []; let maxU = lastSync;
-    rows.forEach(r => { if(r.updated_at && r.updated_at > maxU) maxU = r.updated_at; const row = applyServerRow(r, true); if(row) changed.push(row); });
-    if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); new Set(changed.map(x => x.collection)).forEach(touch); }
+    const shown = new Set();
+    rows.forEach(r => { if(r.updated_at && r.updated_at > maxU) maxU = r.updated_at; const k = K(r.collection, r.id), was = seenJ(k), row = applyServerRow(r, true); if(row){ changed.push(row); if(seenJ(k) !== was) shown.add(r.collection); } });
+    if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); shown.forEach(touch); }
     /* نقطة البداية تتقدم بس بعد ما الصفوف تتكتب على الجهاز */
     lastSync = maxU;
     await idbMetaSet("lastSync:" + uid, lastSync);
@@ -3367,6 +3375,7 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
           throw e;
         }
         if(r.retry) continue;
+        const was = seenJ(p.k);
         const same = (a, b) => a.n && b.n ? a.n === b.n : a.at === b.at;
         await locked(async () => {
           if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
@@ -3382,7 +3391,7 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
           else if(!gone){ const from = p.op === "delete" ? p.base?.data : p.data; if(from) q.data = merge3(from, cp.data, r.row.data, []); }
           await idbWrite("pending", st => st.put(q)); pending.set(p.k, q);
         });
-        touch(p.collection);
+        if(seenJ(p.k) !== was) touch(p.collection); else updateSyncUi();
       }
       await pull();
       lastErr = badItem ? "فيه تعديل السيرفر رفضه — كلّم مدير البرنامج" : "";
@@ -3398,7 +3407,7 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
     if(rtChannel) return;
     rtChannel = sb.channel("docs-all-" + genId()).on("postgres_changes", { event: "*", schema: "public", table: "docs" }, async p => {
       const r = p.new && p.new.id ? p.new : null; if(!r) return;
-      const row = applyServerRow(r); if(row){ await idbWrite("server", st => st.put(row)); touch(row.collection); }
+      const k = K(r.collection, r.id), was = seenJ(k), row = applyServerRow(r); if(row){ const diff = seenJ(k) !== was; await idbWrite("server", st => st.put(row)); if(diff) touch(row.collection); }
     }).subscribe();
   }
   /* لما النت يرجع: الجلسة بتتجدد الأول وبعدين المزامنة (شوف online تحت) — ودي احتياطي لو التجديد اتأخر */
@@ -4349,7 +4358,10 @@ const selHead = `<th class="sel"><input type="checkbox" class="selbox" data-sela
 const RM = (()=>{ try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch{ return false; } })();
 let enterT=null, firstDone=false, prevUpd=null; const flashIds=new Set();
 /* مؤشر القائمة: بينزلق من القايمة القديمة للجديدة */
-function navInd(){
+/* القياس بعد ما الصفحة تترسم، مش وسط الرسم (كان بياخد وقت أطول من الرسم نفسه) */
+let navIndQ=false;
+function navInd(){ if(navIndQ) return; navIndQ=true; requestAnimationFrame(()=>setTimeout(()=>{ navIndQ=false; navIndNow(); },0)); }
+function navIndNow(){
   const nav=document.querySelector(".nav"); if(!nav) return;
   let ind=nav.querySelector(".nav-ind"); if(!ind){ ind=document.createElement("span"); ind.className="nav-ind"; ind.setAttribute("aria-hidden","true"); nav.prepend(ind); }
   const b=nav.querySelector('button[aria-current="page"]'); if(!b || !b.offsetHeight){ ind.style.opacity="0"; return; }
@@ -4363,8 +4375,9 @@ try{ new ResizeObserver(()=>navInd()).observe(document.querySelector(".nav")); }
 function markEnter(){
   if(RM) return;
   const el=$("#v-"+state.tab); if(!el) return;
-  el.classList.remove("vfade"); void el.offsetWidth; el.classList.add("vfade");
-  clearTimeout(enterT); enterT=setTimeout(()=>el.classList.remove("vfade"),800);
+  /* الصفحة لسه ظاهرة من hidden، فالحركة بتبدأ لوحدها — من غير ما نجبر المتصفح يحسب الصفحة كلها */
+  document.querySelectorAll(".vfade").forEach(x=>x!==el&&x.classList.remove("vfade")); el.classList.add("vfade");
+  clearTimeout(enterT); enterT=setTimeout(()=>el.classList.remove("vfade"),300);
 }
 function countUp(root){
   root.querySelectorAll(".kpi .val .num, .kpi .val.num, .grp-h .gt .num, .ghd-in .gt .num, .mx tfoot .num").forEach(sp=>{
@@ -4465,7 +4478,18 @@ function render(){
   if(state.tab!=="co") coCounts();
   if(state.tab!=="dq") dqCounts();
   renderBulk();
+  if(state.tab!==drawnTab){ drawnTab=state.tab; lazyRows(); }
 }
+/* السرعة: أول ما تفتح صفحة جدولها كبير، الصفوف الأولى بتظهر فوراً والباقي وراها على طول في كام دفعة */
+let drawnTab="", lzRows=[];
+function showRows(n){ lzRows.splice(0,n).forEach(x=>x.classList.remove("lz")); }
+function lazyRows(){
+  showRows(1e9); if(innerWidth<=820 || !state.loaded.i) return;
+  lzRows=[...document.querySelectorAll(`#v-${state.tab} table>tbody>tr`)].slice(30); if(lzRows.length<20){ lzRows=[]; return; }
+  lzRows.forEach(x=>x.classList.add("lz"));
+  const next=()=>requestAnimationFrame(()=>setTimeout(()=>{ showRows(50); if(lzRows.length) next(); },0)); next();
+}
+window.addEventListener("beforeprint",()=>showRows(1e9));
 
 const deptOrder = () => [...(state.cfg.depts||[]).map(d=>d.name), "غير محدد"];
 /* أماكن فرعية: «الإدارة (تموين)» و«الإدارة (ميزانية)» تابعين لـ«الإدارة» */
@@ -7202,7 +7226,9 @@ function coAlerts(s){
   const out = [], L = num(state.cfg.lateDays||30), t = today();
   const add = (sev, tag, title, detail) => out.push({sev, tag, title, detail, s});
   if(s.missing) add("mute","بيانات ناقصة","المستخلص الختامي بدون تاريخ","لازم تاريخ الختامي (التسليم الابتدائي) عشان موعد التأمين النهائي يتحسب");
-  if(!s.wg.done){
+  /* ضمان الأعمال والتأمين النهائي ما بيترديوش غير بعد صرف الختامي: قبلها مفيش تنبيه مطالبة بيهم.
+     (تجديد خطاب الضمان اللي قرب ينتهي بيفضل ظاهر: ده ميعاد بنك مالوش علاقة بالصرف) */
+  if(!s.wg.done && s.finPaid){
     if(!s.wg.inv) add(s.sinceFin!=null && s.sinceFin>L ? "bad" : "warn", s.sinceFin!=null && s.sinceFin>L ? "عاجل" : "متابعة", "ضمان أعمال مطلوب رده", `الختامي اتصرف${s.finPaidDate?` بتاريخ ${dmy(s.finPaidDate)}`:""} ولم يُسجل مستخلص رد الضمان`);
     else if(s.wg.partial) add("warn","صرف جزئي","ضمان أعمال صُرف جزئيًا",`متبقي ${fmt(s.wg.remaining)} من ${fmt(s.wg.amount)}`);
     else { const d = s.wg.submitted ? dayDiff(s.wg.submitted, t) : null; add(d!=null && d>L ? "bad" : "info", d!=null && d>L ? "متأخر" : "قيد الصرف", d!=null && d>L ? "ضمان أعمال مقدم ولم يُصرف" : "ضمان أعمال قيد الصرف", `${certLabel(s.wg.inv)}${s.wg.place&&s.wg.place!=="—"?` · في ${s.wg.place}`:""}${d!=null?` · مقدم من ${d} يوم`:""}`); }
@@ -7210,6 +7236,7 @@ function coAlerts(s){
   if(s.fi.kind==="lg" && !s.fi.done && s.fi.lgExpiry){ const d=dayDiff(t, s.fi.lgExpiry);
     if(d<0) add("bad","عاجل","خطاب ضمان التأمين النهائي انتهى",`انتهى ${dmy(s.fi.lgExpiry)}${s.fi.lgNo?` · خطاب رقم ${s.fi.lgNo}`:""} — جدده أو استرده`);
     else if(d<=30) add("warn","تجديد","خطاب ضمان التأمين النهائي ينتهي قريب",`ينتهي ${dmy(s.fi.lgExpiry)} · باقي ${d} يوم${s.fi.lgBank?` · ${s.fi.lgBank}`:""}`); }
+  if(!s.finPaid) return out;
   if(!s.fi.done && s.handover && s.fi.kind==="lg"){
     if(s.fi.submitted){ const d=dayDiff(s.fi.submitted,t); if(d>L) add("bad","متأخر","طلب استرداد خطاب الضمان مقدم ولم يُسترد",`مقدم من ${d} يوم`); else add("info","قيد الاسترداد","طلب استرداد خطاب الضمان مقدم",`مقدم ${dmy(s.fi.submitted)}`); }
     else if(s.avail && t>=s.avail) add("bad","عاجل","خطاب ضمان التأمين النهائي مستحق الاسترداد",`متاح من ${dmy(s.avail)} · ${dayDiff(s.avail,t)} يوم${s.fi.amountKnown?` · ${fmt(s.fi.amount)}`:""}`);
@@ -8858,17 +8885,19 @@ render();
   if(u){ try{ const w=await u.can("data.write"); if(w===false) state.canWrite=false; }catch{} try{ myId=await u.id(); }catch{} }
   render();
   const timer=setTimeout(()=>setStatus("تعذر الوصول للبيانات حتى الآن. قد لا تكون البيانات المعروضة محدّثة.", true),10000);
-  const done=()=>{ if(state.loaded.p&&state.loaded.i){ clearTimeout(timer); setStatus(state.canWrite?"":"عرض فقط: عندك صلاحية القراءة بدون تعديل."); } render(); applyFlash(); if(state.loaded.p&&state.loaded.i&&!firstDone){ firstDone=true; markEnter(); setTimeout(rtStart,60); } };
+  /* لو كذا جدول بيانات اتغيروا سوا: رسمة واحدة بدل رسمة لكل واحد */
+  let rq=false, after=[]; const renderSoon=cb=>{ if(cb) after.push(cb); if(rq) return; rq=true; queueMicrotask(()=>{ rq=false; const cs=after; after=[]; render(); cs.forEach(f=>f()); }); };
+  const done=()=>{ if(state.loaded.p&&state.loaded.i){ clearTimeout(timer); setStatus(state.canWrite?"":"عرض فقط: عندك صلاحية القراءة بدون تعديل."); } renderSoon(()=>{ applyFlash(); if(state.loaded.p&&state.loaded.i&&!firstDone){ firstDone=true; markEnter(); setTimeout(rtStart,60); } }); };
   const fail=()=>{ clearTimeout(timer); setStatus("انقطع الاتصال بالبيانات. أعد فتح الصفحة.", true); };
   db.collection("projects").onSnapshot(s=>{ state.projects=s.docs.map(x=>({id:x.id,...x.data()})).filter(p=>p.contractNo!=null); if(!s.metadata.fromCache) state.loaded.p=true; done(); }, fail);
   db.collection("invoices").onSnapshot(s=>{ state.invoices=s.docs.map(x=>({id:x.id,...x.data()}));
     const nm=new Map(state.invoices.map(v=>[v.id,v.updatedAt||""])); if(prevUpd && !s.metadata.hasPendingWrites){ nm.forEach((u,id)=>{ if(prevUpd.get(id)!==u) flashIds.add(id); }); } if(!s.metadata.hasPendingWrites) prevUpd=nm; if(!s.metadata.fromCache) state.loaded.i=true; done(); }, fail);
-  db.doc("config/main").onSnapshot(s=>{ if(s.exists) state.cfg={...DEF_CFG,...s.data()}; render(); }, ()=>{});
-  db.collection("insurance").onSnapshot(s=>{ state.ins=s.docs.map(x=>({id:x.id,...x.data()})); memo.clear(); render(); }, ()=>{});
+  db.doc("config/main").onSnapshot(s=>{ if(s.exists) state.cfg={...DEF_CFG,...s.data()}; renderSoon(); }, ()=>{});
+  db.collection("insurance").onSnapshot(s=>{ state.ins=s.docs.map(x=>({id:x.id,...x.data()})); memo.clear(); renderSoon(); }, ()=>{});
   db.collection("matan").onSnapshot(s=>{ state.matan=s.docs.map(x=>({id:x.id,...x.data()})); memo.clear(); if(state.tab==="mat") renderMat(); { const c=$("#cMat"); if(c) c.textContent=state.matan.length; } }, ()=>{});
   db.collection("matlib").onSnapshot(s=>{ const d=s.docs.find(x=>x.id==="main"); state.matlib = d ? d.data() : null; memo.clear(); if(state.tab==="mat") renderMat(); }, ()=>{});
-  db.collection("reminders").onSnapshot(s=>{ state.rem=s.docs.map(x=>({id:x.id,...x.data()})); render(); if(!$("#ntPop")?.hidden) bellPaint(); }, ()=>{});
-  db.collection("closeout").onSnapshot(s=>{ state.closeout=s.docs.map(x=>({id:x.id,...x.data()})); memo.clear(); render(); }, ()=>{});
+  db.collection("reminders").onSnapshot(s=>{ state.rem=s.docs.map(x=>({id:x.id,...x.data()})); renderSoon(()=>{ if(!$("#ntPop")?.hidden) bellPaint(); }); }, ()=>{});
+  db.collection("closeout").onSnapshot(s=>{ state.closeout=s.docs.map(x=>({id:x.id,...x.data()})); memo.clear(); renderSoon(); }, ()=>{});
   db.collection("activity").orderBy("at","desc").limit(5000).onSnapshot(async s=>{ state.activity=s.docs.map(x=>({id:x.id,...x.data()})); await resolveNames(); memo.clear(); if(state.tab==="home") renderHome(); renderAct(); bellCount(); if(!$("#ntPop")?.hidden) bellPaint(); }, ()=>{});
 })();
 /* ===== اختيار رقم العقد بالبحث (بدل القائمة اللي كانت بتطلع كلها) ===== */

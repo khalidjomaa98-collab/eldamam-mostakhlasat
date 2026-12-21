@@ -121,6 +121,8 @@
   }
   /* نقطة بداية الجلب (lastSync) بتتقدم من pull() بس — مش من نتيجة رفع تعديلك ولا من التحديث اللحظي،
      عشان ما نفوّتش تعديلات الزملاء اللي حصلت وقت الانقطاع */
+  /* نعيد رسم الشاشة بس لو اللي ظاهر للمستخدم اتغيّر فعلاً */
+  const seenJ = k => { const v = view(k); return v == null ? "" : J(v); };
   function applyServerRow(r, fromPull){
     const k = K(r.collection, r.id), cur = server.get(k);
     if(cur && cur.version > r.version) return false;
@@ -154,8 +156,9 @@
       } else { cursor = last; strict = false; }
     }
     const changed = []; let maxU = lastSync;
-    rows.forEach(r => { if(r.updated_at && r.updated_at > maxU) maxU = r.updated_at; const row = applyServerRow(r, true); if(row) changed.push(row); });
-    if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); new Set(changed.map(x => x.collection)).forEach(touch); }
+    const shown = new Set();
+    rows.forEach(r => { if(r.updated_at && r.updated_at > maxU) maxU = r.updated_at; const k = K(r.collection, r.id), was = seenJ(k), row = applyServerRow(r, true); if(row){ changed.push(row); if(seenJ(k) !== was) shown.add(r.collection); } });
+    if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); shown.forEach(touch); }
     /* نقطة البداية تتقدم بس بعد ما الصفوف تتكتب على الجهاز */
     lastSync = maxU;
     await idbMetaSet("lastSync:" + uid, lastSync);
@@ -193,6 +196,7 @@
           throw e;
         }
         if(r.retry) continue;
+        const was = seenJ(p.k);
         const same = (a, b) => a.n && b.n ? a.n === b.n : a.at === b.at;
         await locked(async () => {
           if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
@@ -208,7 +212,7 @@
           else if(!gone){ const from = p.op === "delete" ? p.base?.data : p.data; if(from) q.data = merge3(from, cp.data, r.row.data, []); }
           await idbWrite("pending", st => st.put(q)); pending.set(p.k, q);
         });
-        touch(p.collection);
+        if(seenJ(p.k) !== was) touch(p.collection); else updateSyncUi();
       }
       await pull();
       lastErr = badItem ? "فيه تعديل السيرفر رفضه — كلّم مدير البرنامج" : "";
@@ -224,7 +228,7 @@
     if(rtChannel) return;
     rtChannel = sb.channel("docs-all-" + genId()).on("postgres_changes", { event: "*", schema: "public", table: "docs" }, async p => {
       const r = p.new && p.new.id ? p.new : null; if(!r) return;
-      const row = applyServerRow(r); if(row){ await idbWrite("server", st => st.put(row)); touch(row.collection); }
+      const k = K(r.collection, r.id), was = seenJ(k), row = applyServerRow(r); if(row){ const diff = seenJ(k) !== was; await idbWrite("server", st => st.put(row)); if(diff) touch(row.collection); }
     }).subscribe();
   }
   /* لما النت يرجع: الجلسة بتتجدد الأول وبعدين المزامنة (شوف online تحت) — ودي احتياطي لو التجديد اتأخر */
