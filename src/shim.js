@@ -54,9 +54,10 @@
   async function writeLocal(collection, id, op, data){
     const k = K(collection, id), prev = pending.get(k), s = server.get(k);
     const base = prev ? prev.base : (s ? { version: s.version, data: s.data, deleted: s.deleted } : null);
-    const p = { k, collection, id, op, data: op === "delete" ? null : JSON.parse(JSON.stringify(data)), base, at: new Date().toISOString() };
-    pending.set(k, p);
+    const p = { k, collection, id, op, data: op === "delete" ? null : JSON.parse(JSON.stringify(data)), base, at: new Date().toISOString(), n: genId() };
+    /* التعديل يدخل طابور المزامنة بس بعد ما يتحفظ على الجهاز فعلاً — لو الحفظ المحلي فشل، القديم يفضل زي ما هو */
     await idbWrite("pending", st => st.put(p));
+    pending.set(k, p);
     touch(collection);
     scheduleFlush(300);
   }
@@ -81,14 +82,23 @@
   const online = () => navigator.onLine !== false;
   let syncing = false, lastErr = "", flushTimer = null, conflictsNote = [];
   const J = x => JSON.stringify(x ?? null);
-  const UNION = new Set(["stageLog", "log", "requests"]);
+  const UNION = new Set(["stageLog", "log", "requests", "dateLog", "milestones", "wgPayments", "fiPayments"]);
+  /* دمج ثلاثي للقوايم: اللي اتشال من عندك يتشال، اللي اتضاف عندك يتضاف، واللي الزميل ضافه أو شاله يفضل زي ما عمله
+     (تعديل دفعة = شيل القديمة + إضافة الجديدة، فمش بتتكرر) */
+  function mergeList(base, mine, theirs){
+    const cnt = a => { const m = new Map(); (a || []).forEach(x => { const t = J(x); m.set(t, (m.get(t) || 0) + 1); }); return m; };
+    const B = cnt(base), M = cnt(mine), rm = new Map(), add = [], seen = new Map();
+    B.forEach((n, t) => { const d = n - (M.get(t) || 0); if(d > 0) rm.set(t, d); });
+    (mine || []).forEach(x => { const t = J(x), u = (seen.get(t) || 0) + 1; seen.set(t, u); if(u > (B.get(t) || 0)) add.push(x); });
+    return [...(theirs || []).filter(x => { const t = J(x), r = rm.get(t) || 0; if(r > 0){ rm.set(t, r - 1); return false; } return true; }), ...add];
+  }
   function merge3(base, mine, theirs, fieldsOut){
     base = base || {}; theirs = theirs || {}; const out = { ...theirs };
     const keys = new Set([...Object.keys(base), ...Object.keys(mine)]);
     for(const k of keys){
       if(J(mine[k]) === J(base[k])) continue;            // انت مغيرتهاش: سيب نسخة السيرفر
       if(J(theirs[k]) !== J(base[k]) && J(theirs[k]) !== J(mine[k])){
-        if(UNION.has(k) && Array.isArray(mine[k]) && Array.isArray(theirs[k])){ const seen = new Set(); out[k] = [...theirs[k], ...mine[k]].filter(x => { const s = J(x); if(seen.has(s)) return false; seen.add(s); return true; }); continue; }
+        if(UNION.has(k) && Array.isArray(mine[k]) && Array.isArray(theirs[k])){ out[k] = mergeList(base[k], mine[k], theirs[k]); continue; }
         fieldsOut.push(k);
       }
       if(k in mine) out[k] = mine[k]; else delete out[k];
@@ -99,33 +109,47 @@
      عشان ما نفوّتش تعديلات الزملاء اللي حصلت وقت الانقطاع */
   function applyServerRow(r, fromPull){
     const k = K(r.collection, r.id), cur = server.get(k);
-    if(fromPull && r.updated_at && r.updated_at > lastSync) lastSync = r.updated_at;
     if(cur && cur.version > r.version) return false;
     const row = { k, collection: r.collection, id: r.id, data: r.data, version: r.version, updated_at: r.updated_at, deleted: !!r.deleted };
     server.set(k, row);
     return row;
   }
+  /* الجلب بمؤشر وقت (مش إزاحة): الصفوف اللي بتتعدل وقت التنقل بين الصفحات ما بتتخطّاش،
+     ولو صفحة كاملة ليها نفس الوقت (تعديل جماعي) بنخلّص الوقت ده بالترتيب الثابت (المجموعة + المعرّف) */
   async function pull(){
-    const rows = []; let from = 0; const step = 1000;
-    const since = lastSync ? new Date(new Date(lastSync).getTime() - 5000).toISOString() : "";
-    for(;;){
-      let q = sb.from("docs").select("collection,id,data,version,updated_at,deleted").order("updated_at", { ascending: true }).range(from, from + step - 1);
-      if(since) q = q.gte("updated_at", since);
+    const rows = []; const step = 1000, COLS = "collection,id,data,version,updated_at,deleted";
+    let cursor = lastSync ? new Date(new Date(lastSync).getTime() - 5000).toISOString() : "", strict = false;
+    for(let guard = 0; guard < 500; guard++){
+      let q = sb.from("docs").select(COLS).order("updated_at", { ascending: true }).order("collection", { ascending: true }).order("id", { ascending: true }).limit(step);
+      if(cursor) q = strict ? q.gt("updated_at", cursor) : q.gte("updated_at", cursor);
       const { data, error } = await q; if(error) throw error;
-      rows.push(...data); if(data.length < step) break; from += step;
+      rows.push(...data); if(data.length < step) break;
+      const last = data[data.length - 1].updated_at;
+      if(data[0].updated_at === last){
+        for(let off = step; ; off += step){
+          const r2 = await sb.from("docs").select(COLS).eq("updated_at", last).order("collection", { ascending: true }).order("id", { ascending: true }).range(off, off + step - 1);
+          if(r2.error) throw r2.error; rows.push(...r2.data); if(r2.data.length < step) break;
+        }
+        cursor = last; strict = true;
+      } else { cursor = last; strict = false; }
     }
-    const changed = []; rows.forEach(r => { const row = applyServerRow(r, true); if(row) changed.push(row); });
+    const changed = []; let maxU = lastSync;
+    rows.forEach(r => { if(r.updated_at && r.updated_at > maxU) maxU = r.updated_at; const row = applyServerRow(r, true); if(row) changed.push(row); });
     if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); new Set(changed.map(x => x.collection)).forEach(touch); }
+    /* نقطة البداية تتقدم بس بعد ما الصفوف تتكتب على الجهاز */
+    lastSync = maxU;
     await idbMetaSet("lastSync:" + uid, lastSync);
     if(!window.__dbPulled){ window.__dbPulled = true; window.dispatchEvent(new Event("db-pulled")); }
   }
   async function flushOne(p){
-    const { data: cur, error } = await sb.from("docs").select("data,version,deleted").eq("collection", p.collection).eq("id", p.id).maybeSingle();
+    const { data: cur, error } = await sb.from("docs").select("data,version,deleted,updated_at").eq("collection", p.collection).eq("id", p.id).maybeSingle();
     if(error) throw error;
     let data = p.data, deleted = p.op === "delete", fields = [];
     if(cur && p.base && cur.version !== p.base.version){
       if(!deleted && !cur.deleted) data = merge3(p.base.data, p.data, cur.data, fields);
-      if(deleted && !cur.deleted && J(cur.data) !== J(p.base.data)) { deleted = true; }
+      /* الحذف تعارض لوحده: ما نحذفش نسخة زميل عدّلها بعدنا، وما نرجّعش سجل زميل حذفه بتعديل قديم */
+      if(deleted && !cur.deleted && J(cur.data) !== J(p.base.data)){ conflictsNote.push({ c: p.collection, id: p.id, fields: ["__delKept"] }); return { row: { collection: p.collection, id: p.id, ...cur }, skip: true }; }
+      if(!deleted && cur.deleted && p.base && !p.base.deleted){ conflictsNote.push({ c: p.collection, id: p.id, fields: ["__delRemote"] }); return { row: { collection: p.collection, id: p.id, ...cur }, skip: true }; }
     }
     if(deleted && !cur) return { row: null };
     const payload = { data: data ?? (cur ? cur.data : {}), deleted };
@@ -147,7 +171,11 @@
           throw e;
         }
         if(r.retry) continue;
-        const cp = pending.get(p.k); if(cp && cp.at !== p.at){ if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); cp.base = { version: r.row.version, data: r.row.data }; await idbWrite("pending", st => st.put(cp)); } continue; }
+        const same = (a, b) => a.n && b.n ? a.n === b.n : a.at === b.at;
+        const cp = pending.get(p.k); if(cp && !same(cp, p)){ if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row));
+            /* اتعمل تعديل تاني وقت الرفع: نطبّق فرقه (عن اللي اترفع) على النتيجة اللي على السيرفر — علشان ما نرجّعش خانات زميل اتدمجت في الرفع الأول */
+            if(cp.op !== "delete" && p.op !== "delete" && !r.row.deleted && !r.skip){ const f = []; cp.data = merge3(p.data, cp.data, r.row.data, f); }
+            cp.base = { version: r.row.version, data: r.row.data, deleted: !!r.row.deleted }; await idbWrite("pending", st => st.put(cp)); } continue; }
         pending.delete(p.k); await idbWrite("pending", st => st.delete(p.k));
         if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
         touch(p.collection);
@@ -221,9 +249,6 @@
   function showLogin(msg){ document.body.classList.add("auth-out"); $("#login").hidden = false; const e = $("#lgErr"); e.textContent = msg || ""; e.hidden = !msg; setTimeout(() => $("#lgEmail")?.focus(), 50); }
   async function enter(s){
     session = s; uid = s.user.id;
-    const owner = await idbMetaGet("owner");
-    if(owner && owner !== uid){ await idbWrite("server", st => st.clear()); await idbWrite("pending", st => st.clear()); }
-    await idbMetaSet("owner", uid);
     let prof = JSON.parse(localStorage.getItem("profile:" + uid) || "null");
     if(online()){
       const { data, error } = await sb.from("profiles").select("id,name,role").eq("id", uid).maybeSingle();
@@ -231,6 +256,10 @@
     }
     if(!prof){ await sb.auth.signOut(); session = null; showLogin("الحساب ده مش مفعّل في البرنامج. كلّم المدير يضيفك."); return; }
     profile = prof;
+    /* تبديل الحساب على نفس الجهاز: البيانات والتعديلات المنتظرة بتاعة الحساب القديم تتمسح بس بعد التأكد من الحساب الجديد */
+    { const owner = await idbMetaGet("owner");
+      if(owner && owner !== uid){ server.clear(); pending.clear(); await idbWrite("server", st => st.clear()); await idbWrite("pending", st => st.clear()); }
+      await idbMetaSet("owner", uid); }
     document.body.classList.remove("auth-out"); $("#login").hidden = true;
     addAccountButtons();
     await loadLocal();

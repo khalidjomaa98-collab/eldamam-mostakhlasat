@@ -3155,9 +3155,10 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
   async function writeLocal(collection, id, op, data){
     const k = K(collection, id), prev = pending.get(k), s = server.get(k);
     const base = prev ? prev.base : (s ? { version: s.version, data: s.data, deleted: s.deleted } : null);
-    const p = { k, collection, id, op, data: op === "delete" ? null : JSON.parse(JSON.stringify(data)), base, at: new Date().toISOString() };
-    pending.set(k, p);
+    const p = { k, collection, id, op, data: op === "delete" ? null : JSON.parse(JSON.stringify(data)), base, at: new Date().toISOString(), n: genId() };
+    /* التعديل يدخل طابور المزامنة بس بعد ما يتحفظ على الجهاز فعلاً — لو الحفظ المحلي فشل، القديم يفضل زي ما هو */
     await idbWrite("pending", st => st.put(p));
+    pending.set(k, p);
     touch(collection);
     scheduleFlush(300);
   }
@@ -3182,14 +3183,23 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
   const online = () => navigator.onLine !== false;
   let syncing = false, lastErr = "", flushTimer = null, conflictsNote = [];
   const J = x => JSON.stringify(x ?? null);
-  const UNION = new Set(["stageLog", "log", "requests"]);
+  const UNION = new Set(["stageLog", "log", "requests", "dateLog", "milestones", "wgPayments", "fiPayments"]);
+  /* دمج ثلاثي للقوايم: اللي اتشال من عندك يتشال، اللي اتضاف عندك يتضاف، واللي الزميل ضافه أو شاله يفضل زي ما عمله
+     (تعديل دفعة = شيل القديمة + إضافة الجديدة، فمش بتتكرر) */
+  function mergeList(base, mine, theirs){
+    const cnt = a => { const m = new Map(); (a || []).forEach(x => { const t = J(x); m.set(t, (m.get(t) || 0) + 1); }); return m; };
+    const B = cnt(base), M = cnt(mine), rm = new Map(), add = [], seen = new Map();
+    B.forEach((n, t) => { const d = n - (M.get(t) || 0); if(d > 0) rm.set(t, d); });
+    (mine || []).forEach(x => { const t = J(x), u = (seen.get(t) || 0) + 1; seen.set(t, u); if(u > (B.get(t) || 0)) add.push(x); });
+    return [...(theirs || []).filter(x => { const t = J(x), r = rm.get(t) || 0; if(r > 0){ rm.set(t, r - 1); return false; } return true; }), ...add];
+  }
   function merge3(base, mine, theirs, fieldsOut){
     base = base || {}; theirs = theirs || {}; const out = { ...theirs };
     const keys = new Set([...Object.keys(base), ...Object.keys(mine)]);
     for(const k of keys){
       if(J(mine[k]) === J(base[k])) continue;            // انت مغيرتهاش: سيب نسخة السيرفر
       if(J(theirs[k]) !== J(base[k]) && J(theirs[k]) !== J(mine[k])){
-        if(UNION.has(k) && Array.isArray(mine[k]) && Array.isArray(theirs[k])){ const seen = new Set(); out[k] = [...theirs[k], ...mine[k]].filter(x => { const s = J(x); if(seen.has(s)) return false; seen.add(s); return true; }); continue; }
+        if(UNION.has(k) && Array.isArray(mine[k]) && Array.isArray(theirs[k])){ out[k] = mergeList(base[k], mine[k], theirs[k]); continue; }
         fieldsOut.push(k);
       }
       if(k in mine) out[k] = mine[k]; else delete out[k];
@@ -3200,33 +3210,47 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
      عشان ما نفوّتش تعديلات الزملاء اللي حصلت وقت الانقطاع */
   function applyServerRow(r, fromPull){
     const k = K(r.collection, r.id), cur = server.get(k);
-    if(fromPull && r.updated_at && r.updated_at > lastSync) lastSync = r.updated_at;
     if(cur && cur.version > r.version) return false;
     const row = { k, collection: r.collection, id: r.id, data: r.data, version: r.version, updated_at: r.updated_at, deleted: !!r.deleted };
     server.set(k, row);
     return row;
   }
+  /* الجلب بمؤشر وقت (مش إزاحة): الصفوف اللي بتتعدل وقت التنقل بين الصفحات ما بتتخطّاش،
+     ولو صفحة كاملة ليها نفس الوقت (تعديل جماعي) بنخلّص الوقت ده بالترتيب الثابت (المجموعة + المعرّف) */
   async function pull(){
-    const rows = []; let from = 0; const step = 1000;
-    const since = lastSync ? new Date(new Date(lastSync).getTime() - 5000).toISOString() : "";
-    for(;;){
-      let q = sb.from("docs").select("collection,id,data,version,updated_at,deleted").order("updated_at", { ascending: true }).range(from, from + step - 1);
-      if(since) q = q.gte("updated_at", since);
+    const rows = []; const step = 1000, COLS = "collection,id,data,version,updated_at,deleted";
+    let cursor = lastSync ? new Date(new Date(lastSync).getTime() - 5000).toISOString() : "", strict = false;
+    for(let guard = 0; guard < 500; guard++){
+      let q = sb.from("docs").select(COLS).order("updated_at", { ascending: true }).order("collection", { ascending: true }).order("id", { ascending: true }).limit(step);
+      if(cursor) q = strict ? q.gt("updated_at", cursor) : q.gte("updated_at", cursor);
       const { data, error } = await q; if(error) throw error;
-      rows.push(...data); if(data.length < step) break; from += step;
+      rows.push(...data); if(data.length < step) break;
+      const last = data[data.length - 1].updated_at;
+      if(data[0].updated_at === last){
+        for(let off = step; ; off += step){
+          const r2 = await sb.from("docs").select(COLS).eq("updated_at", last).order("collection", { ascending: true }).order("id", { ascending: true }).range(off, off + step - 1);
+          if(r2.error) throw r2.error; rows.push(...r2.data); if(r2.data.length < step) break;
+        }
+        cursor = last; strict = true;
+      } else { cursor = last; strict = false; }
     }
-    const changed = []; rows.forEach(r => { const row = applyServerRow(r, true); if(row) changed.push(row); });
+    const changed = []; let maxU = lastSync;
+    rows.forEach(r => { if(r.updated_at && r.updated_at > maxU) maxU = r.updated_at; const row = applyServerRow(r, true); if(row) changed.push(row); });
     if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); new Set(changed.map(x => x.collection)).forEach(touch); }
+    /* نقطة البداية تتقدم بس بعد ما الصفوف تتكتب على الجهاز */
+    lastSync = maxU;
     await idbMetaSet("lastSync:" + uid, lastSync);
     if(!window.__dbPulled){ window.__dbPulled = true; window.dispatchEvent(new Event("db-pulled")); }
   }
   async function flushOne(p){
-    const { data: cur, error } = await sb.from("docs").select("data,version,deleted").eq("collection", p.collection).eq("id", p.id).maybeSingle();
+    const { data: cur, error } = await sb.from("docs").select("data,version,deleted,updated_at").eq("collection", p.collection).eq("id", p.id).maybeSingle();
     if(error) throw error;
     let data = p.data, deleted = p.op === "delete", fields = [];
     if(cur && p.base && cur.version !== p.base.version){
       if(!deleted && !cur.deleted) data = merge3(p.base.data, p.data, cur.data, fields);
-      if(deleted && !cur.deleted && J(cur.data) !== J(p.base.data)) { deleted = true; }
+      /* الحذف تعارض لوحده: ما نحذفش نسخة زميل عدّلها بعدنا، وما نرجّعش سجل زميل حذفه بتعديل قديم */
+      if(deleted && !cur.deleted && J(cur.data) !== J(p.base.data)){ conflictsNote.push({ c: p.collection, id: p.id, fields: ["__delKept"] }); return { row: { collection: p.collection, id: p.id, ...cur }, skip: true }; }
+      if(!deleted && cur.deleted && p.base && !p.base.deleted){ conflictsNote.push({ c: p.collection, id: p.id, fields: ["__delRemote"] }); return { row: { collection: p.collection, id: p.id, ...cur }, skip: true }; }
     }
     if(deleted && !cur) return { row: null };
     const payload = { data: data ?? (cur ? cur.data : {}), deleted };
@@ -3248,7 +3272,11 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
           throw e;
         }
         if(r.retry) continue;
-        const cp = pending.get(p.k); if(cp && cp.at !== p.at){ if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); cp.base = { version: r.row.version, data: r.row.data }; await idbWrite("pending", st => st.put(cp)); } continue; }
+        const same = (a, b) => a.n && b.n ? a.n === b.n : a.at === b.at;
+        const cp = pending.get(p.k); if(cp && !same(cp, p)){ if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row));
+            /* اتعمل تعديل تاني وقت الرفع: نطبّق فرقه (عن اللي اترفع) على النتيجة اللي على السيرفر — علشان ما نرجّعش خانات زميل اتدمجت في الرفع الأول */
+            if(cp.op !== "delete" && p.op !== "delete" && !r.row.deleted && !r.skip){ const f = []; cp.data = merge3(p.data, cp.data, r.row.data, f); }
+            cp.base = { version: r.row.version, data: r.row.data, deleted: !!r.row.deleted }; await idbWrite("pending", st => st.put(cp)); } continue; }
         pending.delete(p.k); await idbWrite("pending", st => st.delete(p.k));
         if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
         touch(p.collection);
@@ -3322,9 +3350,6 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
   function showLogin(msg){ document.body.classList.add("auth-out"); $("#login").hidden = false; const e = $("#lgErr"); e.textContent = msg || ""; e.hidden = !msg; setTimeout(() => $("#lgEmail")?.focus(), 50); }
   async function enter(s){
     session = s; uid = s.user.id;
-    const owner = await idbMetaGet("owner");
-    if(owner && owner !== uid){ await idbWrite("server", st => st.clear()); await idbWrite("pending", st => st.clear()); }
-    await idbMetaSet("owner", uid);
     let prof = JSON.parse(localStorage.getItem("profile:" + uid) || "null");
     if(online()){
       const { data, error } = await sb.from("profiles").select("id,name,role").eq("id", uid).maybeSingle();
@@ -3332,6 +3357,10 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
     }
     if(!prof){ await sb.auth.signOut(); session = null; showLogin("الحساب ده مش مفعّل في البرنامج. كلّم المدير يضيفك."); return; }
     profile = prof;
+    /* تبديل الحساب على نفس الجهاز: البيانات والتعديلات المنتظرة بتاعة الحساب القديم تتمسح بس بعد التأكد من الحساب الجديد */
+    { const owner = await idbMetaGet("owner");
+      if(owner && owner !== uid){ server.clear(); pending.clear(); await idbWrite("server", st => st.clear()); await idbWrite("pending", st => st.clear()); }
+      await idbMetaSet("owner", uid); }
     document.body.classList.remove("auth-out"); $("#login").hidden = true;
     addAccountButtons();
     await loadLocal();
@@ -3876,7 +3905,11 @@ function certSeq(v){ const c=qNorm(v.certNo||""); if(!c) return null;
   const d=c.match(/\d+/); if(d) return +d[0];
   for(const w of c.split(" ")) if(ORD_W[w]) return ORD_W[w];
   return null; }
-const seqCmp = (a,b) => { const x=certSeq(a), y=certSeq(b); return (x!=null && y!=null && x!==y) ? x-y : num(a.order)-num(b.order); };
+/* مفتاح ترتيب واحد لكل مستخلص (علشان الترتيب ما يلفّش في حلقة): الرقم لو مفهوم، ولو مش مفهوم ييجي بعد آخر مستخلص مرقّم اتسجل قبله على نفس العقد */
+function seqKey(v){ const n=certSeq(v); if(n!=null) return n;
+  let b=null; for(const x of state.invoices){ if(x.projectId!==v.projectId || x.id===v.id || !isWork(x.type) || num(x.order)>=num(v.order)) continue; const k=certSeq(x); if(k!=null && (!b || num(x.order)>num(b.o))) b={o:x.order,k}; }
+  return b ? b.k+0.5 : 0.5; }
+const seqCmp = (a,b) => (seqKey(a)-seqKey(b)) || (num(a.order)-num(b.order));
 function prevWork(v){
   let best=null;
   for (const x of state.invoices){
@@ -3989,7 +4022,9 @@ function mpRowD(v, depth){
 /* المسدد سابقًا على العقد: المستخلصات اللي قبله برقم المستخلص (مش بترتيب التسجيل)،
    واللي اتسددت فعلًا (تاريخ سداد) أو اتقفلت بشهادة «تم الاستخراج» بس */
 /* المبلغ = المعتمد للسداد بتاعه (تقدير المكتب، ولو مش متسجل فالمتوقع اللي كان ظاهر في الكشف). واللي اتشال من الكشف أو اتنقلت متابعته لمستخلص تاني (showMp=false) مش بيتحسب، عشان الدفعة ما تتخصمش مرتين */
-function mpPrevClosed(v, depth=0){ if(depth>60) return 0; return state.invoices.filter(x=>x.id!==v.id && x.showMp && x.projectId===v.projectId && seqCmp(x,v)<0 && (x.mpPaidDate || x.mpStatus==="تم الاستخراج")).reduce((s,x)=>s+(has(x.mpEstimate) ? num(x.mpEstimate) : mpRowD(x, depth+1).approved),0); }
+function mpPrevClosed(v, depth=0){ if(depth>60) return 0; return state.invoices.filter(x=>x.id!==v.id && x.showMp && x.projectId===v.projectId && seqCmp(x,v)<0 && (x.mpPaidDate || x.mpStatus==="تم الاستخراج")).reduce((s,x)=>s+(has(x.mpEstimate) ? num(x.mpEstimate) : mpApproved(x, depth+1)),0); }
+/* نتيجة كل مستخلص بتتحسب مرة واحدة لحد ما البيانات تتغير (memo) — بدل ما كل صف يعيد حساب كل اللي قبله */
+function mpApproved(x, depth){ const key="mp:"+x.id; if(memo.has(key)) return memo.get(key); const r=mpRowD(x, depth).approved; memo.set(key, r); return r; }
 /* جاهز فعليًا للدفع */
 /* «جاهز فعليًا للدفع» بيتعلّم بإيد المستخدم (المبلغ لوحده ممكن يكون تقدير) */
 const mpReady = v => v.mpPayReady===true && !v.mpPaidDate && v.mpStatus!=="تم الاستخراج";
@@ -4240,7 +4275,7 @@ const skelKpis = n => Array.from({length:n},()=>`<div class="kpi"><span class="s
 const skelRows = n => `<div class="skel-rows">${Array.from({length:n},(_,i)=>`<span class="skel" style="width:${92-i*9}%"></span>`).join("")}</div>`;
 window.toast = (...a) => toast(...a);
 /* لما تعديلين على نفس المستند يتدمجوا بعد الأوفلاين: نقول أنهي مستند وأنهي خانات، ويتسجل في سجل النشاط */
-const FLD_AR={stage:"المكان",stageDate:"تاريخ المكان",paid:"الصرف",paidDate:"تاريخ الصرف",gross:"الإجمالي",net:"الصافي",certNo:"رقم المستخلص",date:"التاريخ",insStatus:"التأمينات",mpStatus:"شهادة القوة العاملة",mpEstimate:"تقدير القوة العاملة",mpPaidDate:"تاريخ سداد القوة العاملة",mpNote:"ملاحظات القوة العاملة",note:"الملاحظات",notes:"الملاحظات",status:"الحالة",name:"الاسم",contractNo:"رقم العقد",showSat:"كشف المتابعة",showMp:"كشف القوة العاملة"};
+const FLD_AR={__delKept:"الحذف اتلغى — زميل عدّل السجل بعد ما فتحته",__delRemote:"السجل اتحذف من زميل — تعديلك ما اتحفظش",stage:"المكان",stageDate:"تاريخ المكان",paid:"الصرف",paidDate:"تاريخ الصرف",gross:"الإجمالي",net:"الصافي",certNo:"رقم المستخلص",date:"التاريخ",insStatus:"التأمينات",mpStatus:"شهادة القوة العاملة",mpEstimate:"تقدير القوة العاملة",mpPaidDate:"تاريخ سداد القوة العاملة",mpNote:"ملاحظات القوة العاملة",note:"الملاحظات",notes:"الملاحظات",status:"الحالة",name:"الاسم",contractNo:"رقم العقد",showSat:"كشف المتابعة",showMp:"كشف القوة العاملة"};
 window.onSyncConflicts = list0 => {
   const list = list0.map(x=>({...x, fields:(x.fields||[]).filter(f=>!/^updated(At|By)$/.test(f))})).filter(x=>x.fields.length); if(!list.length) return true;
   const COL={invoices:"مستخلص",projects:"مشروع",insurance:"ملف تأمينات",closeout:"ما بعد الختامي",matan:"تحليل خامات",config:"الإعدادات"};
@@ -4266,7 +4301,7 @@ function toast(msg, o={}){ const t=$("#toast"), err=o.err ?? TOAST_ERR.test(msg)
 function hideToast(){ const t=$("#toast"); clearTimeout(toast._t); t.hidden=true; try{ t.hidePopover(); }catch{} }
 function undoAdd(cap, ref){ if(!cap || ref.collection==="activity") return; const k=ref.collection+"/"+ref.id; if(cap.list.some(x=>x.k===k)) return;
   const prev = ref.peek ? ref.peek() : undefined; if(prev===undefined){ cap.bad=true; return; } cap.list.push({k, ref, prev}); }
-async function delRef(ref){ const cap={list:[]}; undoAdd(cap, ref); await ref.delete(); if(!cap.bad && cap.list.length) undoNext={list:cap.list, at:Date.now()}; }
+async function delRef(ref){ const cap={list:[]}; undoAdd(cap, ref); await ref.delete(); if(ref.collection==="invoices") try{ await refreshAutoBank(cap.list[0]?.prev?.projectId, ref.id); }catch{} if(!cap.bad && cap.list.length) undoNext={list:cap.list, at:Date.now()}; }
 async function doUndo(list){
   /* بنرجّع بس الخانات اللي العملية دي غيّرتها — ولو حد تاني عدّل خانة بعدها، تعديله بيفضل */
   const S=JSON.stringify, kept=[];
@@ -4274,7 +4309,8 @@ async function doUndo(list){
     const cur = x.ref.peek ? x.ref.peek() : undefined, after = x.after;
     if(after===undefined || cur===undefined){ if(x.prev===null) await x.ref.delete(); else await x.ref.set(x.prev); continue; }
     if(x.prev===null){ if(cur && S(stripId(cur))===S(stripId(after||{}))) await x.ref.delete(); else if(cur) kept.push(x); continue; }
-    if(cur===null || after===null){ await x.ref.set(x.prev); continue; }
+    if(cur===null && after!==null){ kept.push(x); continue; } /* زميل حذف السجل بعدك: التراجع ما يرجّعوش من غير ما تقرر */
+    if(after===null){ await x.ref.set(x.prev); continue; }
     const prev=stripId(x.prev), aft=stripId(after), out=stripId(cur); let other=false;
     for(const k of new Set([...Object.keys(prev),...Object.keys(aft)])){ if(/^updated(At|By)$/.test(k) || S(prev[k])===S(aft[k])) continue;
       if(S(out[k])===S(aft[k])){ if(k in prev) out[k]=prev[k]; else delete out[k]; } else other=true; }
@@ -4282,6 +4318,7 @@ async function doUndo(list){
     await x.ref.set({...out, updatedAt:new Date().toISOString(), updatedBy:myId||""}); } }
   catch{ toast("تعذر التراجع. تحقق من الاتصال وأعد المحاولة."); return; }
   toast(kept.length ? "اترجعت البيانات — والخانات اللي حد عدّلها بعدك فضلت بتعديله" : "اترجعت البيانات زي ما كانت قبل آخر حفظ", {err:false});
+  for(const x of list) if(x.ref.collection==="invoices") try{ await refreshAutoBank((x.prev||x.after||{}).projectId, x.ref.id); }catch{}
   const inv=list.find(x=>x.ref.collection==="invoices"), pr=list.find(x=>x.ref.collection==="projects");
   logAct("تراجع عن آخر تعديل (رجّع البيانات زي ما كانت)", inv?.ref.id||"", (inv?.prev||{}).projectId||pr?.ref.id||"");
 }
@@ -4969,6 +5006,7 @@ function openDlg({title, sub, body, foot, onSubmit, onMount, remake, key, tabs})
     busy=true; const sb=[...form.querySelectorAll('button[type="submit"]')]; sb.forEach(b=>b.disabled=true);
     const cap=undoCap={list:[]}, t0=Date.now();
     try{ await onSubmit?.(e); } finally{ if(undoCap===cap) undoCap=null; busy=false; sb.forEach(b=>{ if(b.isConnected) b.disabled=false; }); }
+    if(cap.fail && cap.list.length>1) toast("جزء من التعديل اتحفظ وجزء لأ — راجع البيانات المرتبطة واحفظ تاني",{err:true});
     if(!cap.fail && !cap.bad && cap.list.length){ undoNext={list:cap.list, at:Date.now()}; const l=toast._last; toast(l && l.at>=t0 ? l.msg : "اتحفظت التعديلات"); } };
   form.querySelector("[data-close]").onclick=()=>closeAllDlg();
   form.querySelector("[data-back]")?.addEventListener("click",()=>dlg.close());
@@ -5168,7 +5206,7 @@ async function save(ref, data){
 }
 /* «المتوقع للبنك» المحسوب لوحده (bankAuto) في باقي مستخلصات العقد اللي لسه ما اتصرفتش: يتحدّث لو المستخلص السابق أو الخامات اتغيرت */
 async function refreshAutoBank(pid, exceptId){
-  if(!pid || !state.canWrite) return;
+  if(!pid || !state.canWrite) return; memo.clear();
   for(const x of state.invoices.filter(y=>y.projectId===pid && y.id!==exceptId && y.bankAuto && y.paid!=="نعم" && isWork(y.type))){
     const r=dedForInv(x); if(!r || r.miss || r.err || r.neg?.length || String(r.bank)===String(x.bankExpected)) continue;
     const old=x.bankExpected;
@@ -6102,7 +6140,8 @@ function mpDialog(v0){
       const relink = v0 && v.id!==v0.id;
       if(relink){
         if(!await save(db.collection("invoices").doc(v.id), {...stripId(v), ...mp, updatedAt:new Date().toISOString(), updatedBy:myId||""})) return;
-        await save(db.collection("invoices").doc(v0.id), {...stripId(v0), showMp:false, updatedAt:new Date().toISOString(), updatedBy:myId||""});
+        const old0=state.invoices.find(x=>x.id===v0.id)||v0;
+        if(!await save(db.collection("invoices").doc(v0.id), {...stripId(old0), showMp:false, updatedAt:new Date().toISOString(), updatedBy:myId||""})){ toast(`المتابعة اتضافت لـ ${certLabel(v)} بس لسه ظاهرة على ${certLabel(v0)} — اضغط حفظ تاني`,{err:true}); return; }
         dlg.close(); toast(`اتنقلت القوة العاملة لـ ${certLabel(v)}`);
         logAct(`نقل متابعة القوة العاملة من ${certLabel(v0)} إلى ${certLabel(v)} · ${pName(proj(v.projectId),true)}`, v.id, v.projectId); return; }
       const data={...stripId(v), ...mp, updatedAt:new Date().toISOString(), updatedBy:myId||""};
@@ -6177,11 +6216,12 @@ function moveDialog(id){
       if(!pick && note===oldNote && !paidNow && !insNow){ toast("اختر المكان الجديد أو عدّل الموقف"); return; }
       if(pick && v.stageDate && date<v.stageDate){ toast(`تاريخ الحركة قبل دخوله «${v.stage}» (${dmy(v.stageDate)})`); return; }
       if(date>today()){ toast("تاريخ الحركة في المستقبل"); return; }
+      const cur=state.invoices.find(x=>x.id===v.id); if(!cur){ toast("المستخلص اتحذف من زميل — الحركة ما اتسجلتش",{err:true}); return; }
       const data={...stripId(v), notes:note, updatedAt:new Date().toISOString(), updatedBy:myId||""};
       if(pick){ data.stage=pick; data.stageDate=date; data.stageLog=[...(v.stageLog||[]), {stage:pick, date, from:v.stage||"", note:note!==oldNote?note:"", by:myId||"", at:new Date().toISOString()}]; }
       if(paidNow){ data.paid="نعم"; data.paidDate=date; }
       if(insNow) data.insStatus="نعم";
-      if(await save(db.collection("invoices").doc(v.id), data)){ dlg.close();
+      if(await save(db.collection("invoices").doc(v.id), rebase(state.invoices, v.id, v, data))){ dlg.close(); /* فرق الحركة بس على أحدث نسخة */
         const parts=[]; if(pick) parts.push(`نُقل إلى «${pick}»`); if(paidNow) parts.push("تم الصرف"); if(insNow) parts.push("تم استخراج شهادة التأمينات"); if(!parts.length) parts.push("اتحدّث الموقف");
         toast(parts.join(" · "));
         logAct(`${certLabel(v)} · ${pName(proj(v.projectId),true)}: ${parts.join("، ")}${note&&note!==oldNote?` — ${note}`:""}`, v.id, v.projectId); }
@@ -7371,8 +7411,10 @@ ${rows.map((s,i)=>`<tr><td class="c">${i+1}</td>
     legend:`<span>الإتاحة بالأحمر = التأمين النهائي متاح للتحصيل ولسه ما اتحصلش</span>`, file:"كشف مستحقات ما بعد الختامي"});
 }
 
+/* الصفوف الظاهرة في جدول التأمينات بالظبط (بما فيها فلتر «جاهز فعليًا للدفع») */
+const insShown = () => insFiltered().filter(([r])=>!state.insReadyOnly || insReadyPay(r));
 function insAoa(){
-  return insFiltered().map(([r,p],i)=>{ p=p||{}; const iv=insInv(r); return [i+1, p.contractNo||"", p.boqNo||"", pName(p,false)+(iv?` — ${certLabel(iv)}`:""), realId(p.insFileNo)||r.fileNo||"", (r.requests||[]).filter(x=>x.no).map(x=>x.no+(x.subject?` (${x.subject})`:"")).join("\n"), r.status||"", r.statusText||"", has(r.amountDue)?num(r.amountDue):"", r.required||"", r.owner||"", r.nextDate||"", (r.log||[]).at(-1)?.text||"", iv?calc(iv).insLabel:"غير مربوط"]; });
+  return insShown().map(([r,p],i)=>{ p=p||{}; const iv=insInv(r); return [i+1, p.contractNo||"", p.boqNo||"", pName(p,false)+(iv?` — ${certLabel(iv)}`:""), realId(p.insFileNo)||r.fileNo||"", (r.requests||[]).filter(x=>x.no).map(x=>x.no+(x.subject?` (${x.subject})`:"")).join("\n"), r.status||"", r.statusText||"", has(r.amountDue)?num(r.amountDue):"", r.required||"", r.owner||"", r.nextDate||"", (r.log||[]).at(-1)?.text||"", iv?calc(iv).insLabel:"غير مربوط"]; });
 }
 async function exportInsXlsx(){
   let X; try{ X=await loadXLSX(); }catch{ toast("تعذر تحميل مكتبة Excel"); return; }
@@ -7384,7 +7426,7 @@ async function exportInsXlsx(){
 }
 function exportInsHtml(){
   memo.clear();
-  const rows=insFiltered(), cur=esc(state.cfg.currency||"ج.م"), T=today(), d=x=>x?`<bdi>${dmy(x).replace(/‏/g,"")}</bdi>`:"";
+  const rows=insShown(), cur=esc(state.cfg.currency||"ج.م"), T=today(), d=x=>x?`<bdi>${dmy(x).replace(/‏/g,"")}</bdi>`:"";
   const paidWait=rows.filter(([r])=>/تم الدفع/.test(r.status||"") && !insDone(r));
   const due=rows.filter(([r])=>has(r.amountDue) && num(r.amountDue)>0 && !insDone(r) && !/تم الدفع/.test(r.status||"")), dueT=due.reduce((a,[r])=>a+num(r.amountDue),0);
   const done=rows.filter(([r])=>insDone(r)).length, late=rows.filter(([r])=>r.nextDate && r.nextDate<T && !insDone(r));
@@ -7431,7 +7473,8 @@ ${vs.map((v,i)=>{ const r=rows[i], k=r.k; return `<tr><td class="c">${i+1}</td><
 async function exportMpXlsx(){
   let X; try{ X=await loadXLSX(); }catch{ toast("تعذر تحميل مكتبة Excel"); return; }
   memo.clear();
-  const vs = state.invoices.filter(v=>v.showMp).sort((a,b)=>num(a.order)-num(b.order));
+  const vs = state.mpShown||[]; /* نفس الصفوف اللي ظاهرة في الجدول (الجارية/الأرشيف + الفلاتر) — زي نسخة الطباعة */
+  if(!vs.length){ toast("مفيش صفوف ظاهرة تتصدّر — غيّر الفلتر",{err:true}); return; }
   const aoa=[["م","رقم العقد","اسم المشروع","المستخلص","الإجمالي","الصافي","موقف القوة العاملة","مكان المستخلص","طريقة الحساب","أساس الحساب","نسبة الأجور","مصدر النسبة","مسدد سابقًا","المتوقع","تقدير المكتب","المعتمد للسداد","تاريخ السداد","ملاحظات"],
     ...vs.map((v,i)=>{ const r=mpRow(v),k=r.k; return [i+1,k.p?.contractNo||"",pName(k.p,false),certLabel(v),num(v.gross),r2(k.net),v.mpStatus||"",k.stage,r.byContract?"إجمالي العقد":"كل مستخلص",r2(r.base),r.wage,r.wageOwn?"من العملية":"افتراضي",r2(r.prevPaid),r2(r.expected),has(v.mpEstimate)?num(v.mpEstimate):"",r2(r.approved),v.mpPaidDate||"",v.mpNote||""]; })];
   const wb=newWb(X); X.utils.book_append_sheet(wb, sheetOf(X,aoa,[5,16,46,12,15,15,16,18,14,15,10,11,13,13,13,14,12,36]), "القوة العاملة");
@@ -7458,8 +7501,12 @@ async function exportBackup(){
   const AC=[["التاريخ","الوقت","المستخدم","الحركة"], ...state.activity.map(a=>[locDay(a.at), hhmm(a.at), who(a.by), a.text||""])];
   const CF=[["الإعداد","القيمة"], ...Object.entries(state.cfg).map(([k,v])=>[k, typeof v==="object"?JSON.stringify(v):String(v??"")])];
   const extra=[["التأمينات",N,[16,40,18,18,18,30,14,24,16,14,40,40]],["ما بعد الختامي",CO,[16,40,14,15,15,8,14,15,16,16,14,8,30]],["متابعات العقود",PL,[16,40,12,60,14]],["مراحل المشاريع",MS,[16,40,36,12,14]],["سجل الحركات",AC,[12,9,16,80]],["الإعدادات",CF,[18,90]]];
-  // نسخة JSON كاملة (بتسترجع كل حاجة زي ما هي)
-  const fullJson = () => JSON.stringify({app:"متابعة المستخلصات", exportedAt:new Date().toISOString(), projects:state.projects, invoices:state.invoices, insurance:state.ins, closeout:state.closeout, activity:state.activity, config:state.cfg}, null, 1);
+  // نسخة JSON كاملة: كل المجموعات بمعرّفاتها، وسجل النشاط كله (مش آخر 5,000 المعروضين بس)
+  const actAll = await new Promise(res=>{ let un=null, done=false; const fin=x=>{ if(done) return; done=true; res(x); setTimeout(()=>un?.(),0); };
+    try{ un=db.collection("activity").onSnapshot(q=>fin(q.docs.map(x=>({id:x.id,...x.data()})))); }catch{ fin(state.activity); } setTimeout(()=>fin(state.activity),3000); });
+  const fullJson = () => JSON.stringify({app:"متابعة المستخلصات", format:2, exportedAt:new Date().toISOString(),
+    counts:{projects:state.projects.length, invoices:state.invoices.length, insurance:state.ins.length, closeout:state.closeout.length, reminders:(state.rem||[]).length, matan:(state.matan||[]).length, activity:actAll.length},
+    projects:state.projects, invoices:state.invoices, insurance:state.ins, closeout:state.closeout, reminders:state.rem||[], matan:state.matan||[], matlib:state.matlib||null, activity:actAll, config:state.cfg}, null, 1);
   try{
     const EJ=await loadExcelJS(); const wb=new EJ.Workbook(); wb.creator="متابعة المستخلصات"; wb.views=[{rightToLeft:true}];
     const DATE=/تاريخ|^التاريخ$/, MONEY=/قيمة|إجمالي|المتوقع|الخامات المخصومة|صافي|السعر|القيمة|مبلغ|تقدير/;
