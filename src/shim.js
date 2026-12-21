@@ -117,6 +117,7 @@
     const changed = []; rows.forEach(r => { const row = applyServerRow(r, true); if(row) changed.push(row); });
     if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); new Set(changed.map(x => x.collection)).forEach(touch); }
     await idbMetaSet("lastSync:" + uid, lastSync);
+    if(!window.__dbPulled){ window.__dbPulled = true; window.dispatchEvent(new Event("db-pulled")); }
   }
   async function flushOne(p){
     const { data: cur, error } = await sb.from("docs").select("data,version,deleted").eq("collection", p.collection).eq("id", p.id).maybeSingle();

@@ -3442,6 +3442,8 @@ const r2 = v => Math.round(num(v)*100)/100;
 const fmt = v => Math.round(num(v)).toLocaleString("en-US");
 const money = v => `<span class="num">${fmt(v)}</span>`;
 const pctTxt = v => v==null ? "—" : (Math.round(v*1000)/10).toLocaleString("en-US")+"%";
+/* الشهر بالتوقيت المحلي (القاهرة) — من غير toISOString اللي بيرجّع أول الشهر لآخر يوم في الشهر اللي قبله */
+const ymAdd = (ym,n) => { const [y,m]=String(ym).slice(0,7).split("-").map(Number), t=y*12+(m-1)+n; return `${Math.floor(t/12)}-${String(t%12+1).padStart(2,"0")}`; };
 const today = () => { const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
 const dmy = d => d ? String(d).slice(0,10).split("-").reverse().join("\u200F/") : "";
 const fdate = d => d ? `<span class="dte">${esc(dmy(d))}</span>` : "";
@@ -3463,7 +3465,7 @@ const coShort = c => { if(!c || c==="غير محدد") return "غير محدد";
    لو الرقم مش مفهوم بنرجع لترتيب التسجيل زي الأول */
 const ORD_W={"اول":1,"الاول":1,"ثاني":2,"الثاني":2,"ثالث":3,"الثالث":3,"رابع":4,"الرابع":4,"خامس":5,"الخامس":5,"سادس":6,"السادس":6,"سابع":7,"السابع":7,"ثامن":8,"الثامن":8,"تاسع":9,"التاسع":9,"عاشر":10,"العاشر":10};
 function certSeq(v){ const c=qNorm(v.certNo||""); if(!c) return null;
-  if(c.includes("ختامي")) return 1e6;
+  if(c.includes("ختامي") || /[أاإ]خير[ةه]?(\s|$)/.test(c)) return 1e6;
   const d=c.match(/\d+/); if(d) return +d[0];
   for(const w of c.split(" ")) if(ORD_W[w]) return ORD_W[w];
   return null; }
@@ -3611,7 +3613,7 @@ const stageCell = (v,k) => {
 };
 const daysCell = k => k.days==null ? `<span class="faint">—</span>` : `<span class="dbg ${k.late?"late":""}" title="${k.late?`متأخر — أكثر من ${num(state.cfg.lateDays||30)} يوم في نفس المكان`:"عدد الأيام في المكان الحالي"}"><b class="num">${k.days}</b><small>يوم</small></span>`;
 const legendHtml = () => `<div class="legend"><span>ألوان أماكن المستخلص:</span>${(state.cfg.stages||[]).map(st=>`<span style="--sc:${stageColor(st)}"><i></i>${esc(st)}</span>`).join("")}<span style="--sc:var(--faint)"><i></i>غير محدد</span></div>`;
-const since7 = () => { const d=new Date(today()+"T00:00:00"); d.setDate(d.getDate()-7); return d.toISOString().slice(0,10); };
+const since7 = () => addDays(today(), -7);
 const movedRecently = v => { const l=(v.stageLog||[]).at?.(-1); return !!(l && l.date && l.date>=since7()); };
 const who = id => !id ? "مستخدم" : (id===myId ? "أنت" : (names.get(id) || "مستخدم"));
 const initials = n => (n||"؟").trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("");
@@ -3655,11 +3657,11 @@ function renderHome(){
   const sum=(a,f)=>a.reduce((s,x)=>s+num(f(x)),0), isD=x=>/^\d{4}-\d{2}-\d{2}/.test(x||""), dd=(a,b)=>Math.round((new Date(b)-new Date(a))/864e5);
   const un=all.filter(([v])=>v.paid!=="نعم" && has(v.gross)), paid=all.filter(([v])=>v.paid==="نعم");
   const late=un.filter(([v,k])=>k.late), noIns=un.filter(([v,k])=>insBad(k));
-  const m0=t.slice(0,7), dm=new Date(t+"T00:00:00"); dm.setDate(1); dm.setMonth(dm.getMonth()-1); const m1=dm.toISOString().slice(0,7);
+  const m0=t.slice(0,7), m1=ymAdd(m0,-1);
   const pM0=paid.filter(([v])=>(v.paidDate||"").startsWith(m0)), pM1=paid.filter(([v])=>(v.paidDate||"").startsWith(m1));
   const vM0=sum(pM0,([v,k])=>k.net), vM1=sum(pM1,([v,k])=>k.net);
   // متوسط مدة التحصيل: من تاريخ المستخلص لتاريخ الصرف — آخر 90 يوم مقارنة بالـ 90 اللي قبلها
-  const d90=new Date(Date.now()-90*864e5).toISOString().slice(0,10), d180=new Date(Date.now()-180*864e5).toISOString().slice(0,10);
+  const d90=addDays(t,-90), d180=addDays(t,-180);
   const cyc=r=>{ const x=r.filter(([v])=>isD(v.date)&&isD(v.paidDate)&&v.paidDate>=v.date).map(([v])=>dd(v.date,v.paidDate)); return x.length?Math.round(x.reduce((a,b)=>a+b,0)/x.length):null; };
   const c0=cyc(paid.filter(([v])=>(v.paidDate||"")>=d90)), c1=cyc(paid.filter(([v])=>(v.paidDate||"")>=d180&&(v.paidDate||"")<d90));
   const coL=coAll(), coTot=coL.reduce((a,s)=>a+s.remaining,0);
@@ -3687,7 +3689,7 @@ function renderHome(){
   $("#hAging").innerHTML = un.length ? `<div class="ag-bar">${ag.filter(x=>x.val>0).map(x=>`<i style="flex:${x.val};background:${x.c}" title="${esc(x.l)}: ${fmt(x.val)}"></i>`).join("")}</div>
     <div class="ag-l">${ag.map(x=>`<div class="ag-r"><span class="ag-d" style="background:${x.c}"></span><span class="ag-n">${esc(x.l)}</span><span class="faint small">${x.n} مستخلص</span><b class="num">${fmt(x.val)}</b><span class="ag-p num">${Math.round(x.val/agT*100)}%</span></div>`).join("")}</div>` : emptyBox("تم صرف كل المستخلصات");
   // التحصيل آخر 12 شهر
-  const months=[]; { const d=new Date(t+"T00:00:00"); d.setDate(1); for(let i=11;i>=0;i--){ const x=new Date(d); x.setMonth(d.getMonth()-i); months.push(x.toISOString().slice(0,7)); } }
+  const months=[]; for(let i=11;i>=0;i--) months.push(ymAdd(t,-i));
   const mv=months.map(m=>({m, val:sum(paid.filter(([v])=>(v.paidDate||"").startsWith(m)),([v,k])=>k.net), n:paid.filter(([v])=>(v.paidDate||"").startsWith(m)).length}));
   const mx=Math.max(1,...mv.map(x=>x.val)), AR=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
   $("#hTrend").innerHTML = `<div class="tr-ch">${mv.map(x=>`<button type="button" class="tr-c ${x.m===m0?"cur":""}" data-gotab="paylog" title="${AR[+x.m.slice(5)-1]} ${x.m.slice(0,4)}: ${fmt(x.val)} (${x.n} مستخلص)"><span class="tr-v">${x.val?(shortAr(x.val)||fmt(x.val)):""}</span><i style="height:${Math.max(x.val?4:0,Math.round(x.val/mx*100))}%"></i><span class="tr-m">${AR[+x.m.slice(5)-1].slice(0,3)}</span></button>`).join("")}</div>
@@ -4363,7 +4365,7 @@ function arWords(n){
   return parts.join(" و");
 }
 const f2 = v => Number(num(v)).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
-function amountWords(v){ const t=Math.round(num(v)*100), lb=Math.floor(t/100), pt=t%100;
+function amountWords(v){ const t=Math.round(Math.abs(num(v))*100), lb=Math.floor(t/100), pt=t%100;
   return `فقط ${arWords(lb)} جنيه مصري${pt?` و${arWords(pt)} قرش`:""} لا غير`; }
 
 const CLAIM = {
@@ -4395,7 +4397,11 @@ function claimDialog(kind, srcs, isFile=false){
   let rows = srcs.map(x=>claimRow(kind,x,isFile)), note="";
   const C=()=>CLAIM[kind];
   const rowsHtml = () => rows.map((r,i)=>`<div class="cl-r"><span class="num cl-i">${i+1}</span><div class="cl-t"><b>${esc(r.p)}</b><span class="sub2">${esc(r.cert)}${r.c?` · عقد ${esc(r.c)}`:""}</span></div><input class="cell num" data-ca="${i}" inputmode="decimal" value="${esc(r.amt?String(Math.round(r.amt*100)/100):"")}" placeholder="0" aria-label="المبلغ المطلوب"><button type="button" class="btn sm ghost x" data-crm="${i}" title="شيل من المطالبة" aria-label="شيل">${ico("x")}</button></div>`).join("");
-  const tot = () => rows.reduce((a,r)=>a+num(r.amt),0);
+  /* كل سطر يتثبّت بالقروش قبل الجمع — الرقم والتفقيط من نفس الإجمالي */
+  const cents = x => Math.round(num(x)*100);
+  const tot = () => rows.reduce((a,r)=>a+cents(r.amt),0)/100;
+  const badRow = () => rows.findIndex(r=>r.bad || num(r.amt)<0);
+  const chk = () => { const i=badRow(); if(i>=0){ toast(`المبلغ في سطر ${i+1} مش رقم صحيح أو بالسالب — صحّحه الأول`); form.querySelector(`[data-ca="${i}"]`)?.focus(); return false; } if(!tot()){ toast("الإجمالي صفر — اكتب المبالغ المطلوبة"); return false; } return true; };
   openDlg({ title:`${ico("print")}نموذج مطالبة للحسابات`, sub:"راجع المبالغ والبيانات، وبعدين «فتح PDF» — هيفتح جاهز للطباعة أو الحفظ PDF",
     body:`<section class="sec"><h3>${ico("doc")}نوع المطالبة</h3>
         <div class="seg" id="clKind" ${fromIns?'style="pointer-events:none;opacity:.7"':""}><button type="button" data-k="ins" aria-pressed="${kind==="ins"}">التأمينات الاجتماعية</button><button type="button" data-k="mp" aria-pressed="${kind==="mp"}">القوة العاملة</button></div>
@@ -4416,7 +4422,8 @@ function claimDialog(kind, srcs, isFile=false){
     onMount:()=>{
       const box=form.querySelector("#clRows");
       const upd=()=>{ form.querySelector("#clTot").textContent=f2(tot()); form.querySelector("#clWords").textContent=amountWords(tot()); };
-      box.addEventListener("input",e=>{ const i=e.target.dataset.ca; if(i==null) return; rows[+i].amt=num(String(e.target.value).replace(/,/g,"")); upd(); });
+      box.addEventListener("input",e=>{ const i=e.target.dataset.ca; if(i==null) return; const t=String(e.target.value).replace(/[,٬\s]/g,"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".");
+        const ok = t==="" || /^\d+(\.\d{0,2})?$/.test(t); rows[+i].bad=!ok; rows[+i].amt=ok?num(t):0; e.target.classList.toggle("bad",!ok); upd(); });
       box.addEventListener("click",e=>{ const b=e.target.closest("[data-crm]"); if(!b) return; if(rows.length===1){ toast("لازم يفضل مستخلص واحد على الأقل"); return; } rows.splice(+b.dataset.crm,1); srcs.splice(+b.dataset.crm,1); box.innerHTML=rowsHtml(); upd(); });
       form.querySelector("#clKind").onclick=e=>{ const b=e.target.closest("[data-k]"); if(!b||b.dataset.k===kind) return; kind=b.dataset.k;
         form.querySelectorAll("#clKind button").forEach(x=>x.setAttribute("aria-pressed",String(x===b)));
@@ -4426,21 +4433,21 @@ function claimDialog(kind, srcs, isFile=false){
       const build=()=>{ const d={title:val("clTitle").trim()||C().title, to:val("clTo").trim(), payee:val("clPayee").trim(), by:"", ref:val("clRef").trim(), note:val("clNote").trim(), att:form.querySelector("#clAtt").checked, sig:val("clSig").trim()};
         o.att=d.att; o.sig=d.sig; o.to=d.to; o.by=d.by; o["payee_"+kind]=d.payee; try{ localStorage.setItem("claimOpts",JSON.stringify(o)); }catch{}
         return claimHtml(kind, rows, d); };
-      form.querySelector("#clGo").onclick=()=>{ if(!tot()){ toast("الإجمالي صفر — اكتب المبالغ المطلوبة"); return; }
+      form.querySelector("#clGo").onclick=()=>{ if(!chk()) return;
         const html=build(), u=URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"})), w=window.open(u,"_blank");
         if(!w){ offer(`مطالبة ${C().lab} ${today()}.html`, html); toast("المتصفح منع فتح نافذة — اتنزل الملف، افتحه واطبعه"); } else setTimeout(()=>URL.revokeObjectURL(u),60000);
         logAct(`أصدر نموذج مطالبة ${C().lab} (${val("clRef")}) — ${rows.length} ${rows.length===1?"مستخلص":"مستخلصات"} — الإجمالي ${fmt(tot())}`, "", ""); };
-      form.querySelector("#clDl").onclick=()=>{ if(!tot()){ toast("الإجمالي صفر — اكتب المبالغ المطلوبة"); return; } offer(`مطالبة ${C().lab} ${today()}.html`, build()); };
+      form.querySelector("#clDl").onclick=()=>{ if(!chk()) return; offer(`مطالبة ${C().lab} ${today()}.html`, build()); };
       formDirty=false;
     } });
 }
 function claimHtml(kind, rows, d){
   const C=CLAIM[kind], cur=esc(state.cfg.currency||"ج.م"), co=esc(state.cfg.companyName||"شركة الدمام للمقاولات العامة");
-  const total=rows.reduce((a,r)=>a+num(r.amt),0);
+  const total=rows.reduce((a,r)=>a+Math.round(num(r.amt)*100),0)/100;
   const money=new Set(["net","amt","base"]);
   const head=c=>`${c[0]}${money.has(c[1])?` <small>(${cur})</small>`:""}`;
   const cell=(r,[,k,t])=>{ const v=r[k];
-    if(t==="n"){ const x = v===""||v==null ? "—" : k==="wage" ? (v?pctTxt(v):"—") : k==="amt" ? f2(v) : fmt(v); return `<td class="n${k==="amt"?" amt":""}"><span dir="ltr">${x}</span></td>`; }
+    if(t==="n"){ const x = v===""||v==null ? "—" : k==="wage" ? (v?pctTxt(v):"—") : k==="amt" ? f2(Math.round(num(v)*100)/100) : fmt(v); return `<td class="n${k==="amt"?" amt":""}"><span dir="ltr">${x}</span></td>`; }
     return `<td class="${k==="p"?"pn":k==="file"?"fl":k==="c"?"cn":""}">${k==="file"?`<span dir="ltr">${esc(v||"—")}</span>`:esc(v||"—")}</td>`; };
   const dd=today().split("-").reverse().join("/"), now=new Date(), tm=`${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`;
   const sigs=(d.sig||"المكتب الفني، رئيس مجلس الإدارة").split(/[،,|]/).map(x=>x.trim()).filter(Boolean).slice(0,4);
@@ -4548,8 +4555,13 @@ function openDlg({title, sub, body, foot, onSubmit, onMount, remake, key, tabs})
   const back = dlgStack.length ? `<button type="button" class="dw-back" data-back title="رجوع للنافذة اللي تحت">${ico("back")}<span>رجوع إلى <b>${esc(dlgStack.at(-1).title)}</b></span></button>` : "";
   const crumb = dlgCrumb(dlgKey);
   form.innerHTML = `<div class="dw-h">${back}${crumb}<div class="dw-ht"><div><h2 tabindex="-1" autofocus>${title}</h2>${sub?`<div class="sub">${sub}</div>`:""}</div><div class="dw-hb">${dlgHash(dlgKey)?`<button type="button" class="btn sm ghost x" data-link title="نسخ رابط ${dlgKey.startsWith("proj:")?"المشروع":dlgKey.startsWith("ins:")?"ملف التأمينات":dlgKey.startsWith("mat:")?"التحليل":"المستخلص"} — تبعته لحد أو ترجعله بعدين" aria-label="نسخ الرابط">${ico("link")}</button>`:""}<button type="button" class="btn sm ghost x" data-min title="تصغير — اللي كتبته هيفضل محفوظ وترجعله من الزرار اللي تحت" aria-label="تصغير النافذة">${ico("minus")}</button><button type="button" class="btn sm ghost x" data-close aria-label="${dlgStack.length?"إغلاق كل النوافذ":"إغلاق"}" title="${dlgStack.length?"إغلاق كل النوافذ":"إغلاق"}">${ico("x")}</button></div></div></div><div class="dw-b">${body}</div>${foot?`<div class="dw-f">${foot}</div>`:""}`;
-  form.onsubmit = async e => { e.preventDefault(); const cap=undoCap={list:[]}, t0=Date.now();
-    try{ await onSubmit?.(e); } finally{ if(undoCap===cap) undoCap=null; }
+  let busy=false; /* منع الإرسال المزدوج: ضغطتين ورا بعض أو Enter مرتين قبل ما الحفظ الأول يخلص */
+  form.onsubmit = async e => { e.preventDefault(); if(busy) return;
+    { const bd=[...form.querySelectorAll(".dtxt.bad")].find(x=>!x.disabled && x.closest(".f")); /* تاريخ مكتوب غلط (زي 31/02) يوقف الحفظ بدل ما يتحفظ التاريخ القديم */
+      if(bd){ const tb=bd.closest("[data-tab]")?.dataset.tab; if(tb) form._showTab?.(tb); bd.focus(); toast(`التاريخ في «${(bd.closest(".f")?.querySelector("label")?.textContent||"").trim()}» مش صحيح — صحّحه أو امسحه`,{err:true}); return; } }
+    busy=true; const sb=[...form.querySelectorAll('button[type="submit"]')]; sb.forEach(b=>b.disabled=true);
+    const cap=undoCap={list:[]}, t0=Date.now();
+    try{ await onSubmit?.(e); } finally{ if(undoCap===cap) undoCap=null; busy=false; sb.forEach(b=>{ if(b.isConnected) b.disabled=false; }); }
     if(!cap.fail && !cap.bad && cap.list.length){ undoNext={list:cap.list, at:Date.now()}; const l=toast._last; toast(l && l.at>=t0 ? l.msg : "اتحفظت التعديلات"); } };
   form.querySelector("[data-close]").onclick=()=>closeAllDlg();
   form.querySelector("[data-back]")?.addEventListener("click",()=>dlg.close());
@@ -4600,7 +4612,12 @@ function rtOpen(r){ if(r.kind==="inv"){ const v=state.invoices.find(x=>x.id===r.
   else if(r.kind==="ins"){ const x=state.ins.find(y=>y.id===r.id); if(x){ insDialog(x); return true; } }
   else if(r.kind==="mat"){ if(state.invoices.some(x=>x.id===r.id)){ matDialog(r.id); return true; } }
   toast("الرابط ده لحاجة مش موجودة أو اتمسحت"); return false; }
-function rtStart(){ const r=rtPending; rtPending=null; if(!r) return; history.replaceState({tab:state.tab},"",rtUrl("#/"+state.tab)); rtTab=state.tab; if(!rtOpen(r)) history.replaceState({tab:state.tab},"",rtUrl("#/"+state.tab)); }
+const rtExists = r => r.kind==="inv"||r.kind==="mat" ? state.invoices.some(x=>x.id===r.id) : r.kind==="proj" ? !!proj(r.id) : r.kind==="ins" ? state.ins.some(y=>y.id===r.id) : false;
+let rtWait=false;
+function rtStart(){ const r=rtPending; if(!r) return;
+  /* أول فتح على جهاز جديد: البيانات المحلية لسه فاضية — نستنى أول جلب من الخادم قبل ما نقول «اتمسح» */
+  if(!rtExists(r) && !window.__dbPulled && navigator.onLine){ if(!rtWait){ rtWait=true; addEventListener("db-pulled",()=>{ rtWait=false; setTimeout(rtStart,80); },{once:true}); } return; }
+  rtPending=null; history.replaceState({tab:state.tab},"",rtUrl("#/"+state.tab)); rtTab=state.tab; if(!rtOpen(r)) history.replaceState({tab:state.tab},"",rtUrl("#/"+state.tab)); }
 async function copyLink(h){ const url=location.origin+rtUrl(h||location.hash);
   try{ await navigator.clipboard.writeText(url); toast("اتنسخ الرابط — ابعته لأي حد عنده حساب على البرنامج"); }
   catch{ prompt("انسخ الرابط:", url); } }
@@ -4906,13 +4923,15 @@ function invDialog(v, projectId){
       if(ro) return;
       const p = projByNo(val("vContract"));
       if(!p){ toast("رقم العقد غير موجود في المشاريع. أضف المشروع أولًا."); form._showTab?.("data"); form.querySelector("#vContract").focus(); return; }
-      { const pn=val("vNote").trim(); if(pn){ d.log.push({date:today(), by:myId||"", text:pn}); form.querySelector("#vNotes").value=pn; } }
-      const data = {...stripId(d)}; delete data._draft;
+      /* المتابعة المكتوبة تتضاف لنسخة الحفظ بس (مش للمسودة) — علشان لو الحفظ اترفض واتعاد ما تتسجلش مرتين */
+      const pn=val("vNote").trim(); if(pn) form.querySelector("#vNotes").value=pn;
+      const data = {...stripId(d)}; delete data._draft; if(pn) data.log=[...(d.log||[]), {date:today(), by:myId||"", text:pn}];
       Object.assign(data, {projectId:p.id, certNo:val("vCert").trim(), type:val("vType")||"مستخلص أعمال", gross:nval("vGross"), date:val("vDate"),
         bankExpected:nval("vBank"), paid:val("vPaid"), paidDate:val("vPaidDate"), insStatus:val("vIns"), insPaid:nval("vInsPaid"), insRaise: val("vIns")==="تعلية" ? nval("vRaise") : (d.insRaise??""), insRaiseDate: val("vIns")==="تعلية" ? (val("vRaiseDate")||today()) : (d.insRaiseDate||""),
         mpStatus:val("vMp"), mpEstimate:nval("vMpEst"), readyPay:val("vReady"), readyPayDate: val("vReady")==="نعم" ? (val("vReadyDate")||today()) : "", stage:val("vStage"), stageDate:val("vStageDate"), notes:val("vNotes"), ...(val("vLink").trim()!==(d.docLink||"") ? {docLink:val("vLink").trim()} : {}), company:val("vCompany"),
         showSat:form.querySelector("#vSat").checked, showMp:form.querySelector("#vShowMp").checked,
         mpPayReady:form.querySelector("#vMpReady").checked, mpPaidDate:val("vMpPaid"), mpNote:val("vMpNote").trim(), updatedAt:new Date().toISOString()});
+      if(data.paidDate && data.paidDate>today()){ toast("تاريخ الصرف في المستقبل"); form._showTab?.("pay"); form.querySelector("#vPaidDate").focus(); return; }
       if(data.mpPaidDate && data.mpPaidDate>today()){ toast("تاريخ سداد القوة العاملة في المستقبل"); form._showTab?.("mp"); form.querySelector("#vMpPaid").focus(); return; }
       // ملف التأمينات: نجهز التعديلات قبل الحفظ
       let fData=null;
@@ -4926,7 +4945,7 @@ function invDialog(v, projectId){
         if(wt?.length && gChanged && !confirm(`اتأكد من الأرقام قبل الحفظ:\n• ${wt.join("\n• ")}\n\nتحفظ برضه؟`)){ form._showTab?.("data"); form.querySelector("#vGross").focus(); return; } }
       if(v && vDate0 && data.date!==vDate0 && isFinalInv(v)){ const rsn=val("vDateRsn").trim(); if(!rsn){ toast("اكتب سبب تعديل تاريخ المستخلص الختامي"); form._showTab?.("data"); form.querySelector("#vDateRsnF").hidden=false; form.querySelector("#vDateRsn").focus(); return; }
         data.dateLog=[...(v.dateLog||[]), {from:vDate0, to:data.date, reason:rsn, by:myId||"", at:new Date().toISOString()}]; }
-      if(data.paid==="نعم" && !data.paidDate) data.paidDate = today();
+      if(data.paid==="نعم" && !data.paidDate && v?.paid!=="نعم") data.paidDate = today(); /* بس لما الصرف يتسجل دلوقتي — المصروف القديم من غير تاريخ يفضل فاضي لحد ما يتكتب من المستند */
       if(data.mpStatus==="تم الاستخراج" && (v?.mpStatus!=="تم الاستخراج" || !d.mpDate)) data.mpDate = v?.mpStatus==="تم الاستخراج" ? (d.mpDate||"") : today(); else if(data.mpStatus!=="تم الاستخراج") data.mpDate="";
       if(data.insStatus==="نعم" && v?.insStatus!=="نعم") data.insDate = today(); else if(data.insStatus!=="نعم") data.insDate="";
       if(data.stage && data.stage!==origStage){ if(!data.stageDate) data.stageDate=today(); data.stageLog=[...(d.stageLog||[]), {stage:data.stage, date:data.stageDate, from:origStage, by:myId||"", at:new Date().toISOString()}]; }
@@ -5066,7 +5085,7 @@ function invDialog(v, projectId){
           if(!typTouched && /^(vContract|vCert|vType)$/.test(id)) form.querySelector("#dTyp").value=dedTypeOf({...d, projectId:projByNo(val("vContract"))?.id||"", certNo:val("vCert").trim(), type:val("vType"), _draft:true}); dedLive(); };
           el?.addEventListener("input",fn); el?.addEventListener("change",fn); });
         box0 = form.querySelector("#matBox"); box0.addEventListener("input",()=>setTimeout(()=>{ dedLive(); stepsLive(); })); box0.addEventListener("click",()=>setTimeout(()=>{ dedLive(); stepsLive(); }));
-        ["vGross","vCert","vContract"].forEach(id=>form.querySelector("#"+id)?.addEventListener("input",()=>setTimeout(stepsLive)));
+        ["vGross","vCert","vContract"].forEach(id=>form.querySelector("#"+id)?.addEventListener("input",stepsLive));
         form.querySelector("#vMatPrev").addEventListener("click",()=>setTimeout(dedLive));
         form.querySelector("#vBank").addEventListener("input",e=>{ if(e.isTrusted) st.bankAuto=false; });
         dedLive(); }
@@ -5078,7 +5097,7 @@ function invDialog(v, projectId){
       matTotal();
       form.querySelector("#addMat").onclick = () => addM("");
       form.querySelectorAll("[data-quickmat]").forEach(b=>b.onclick=()=>addM(b.dataset.quickmat));
-      const del=form.querySelector("#vDel"); if(del) del.onclick=()=>{ const refs=[...state.ins.filter(r=>r.invoiceId===v.id||r.raiseInvoiceId===v.id).map(r=>`ملف تأمينات${r.fileNo?" "+r.fileNo:""}`), ...state.closeout.filter(c=>[c.finalInvoiceId,c.wgInvoiceId,c.fiInvoiceId].includes(v.id)).map(()=>"متابعة ما بعد الختامي")];
+      const del=form.querySelector("#vDel"); if(del) del.onclick=()=>{ const refs=[...state.ins.filter(r=>r.invoiceId===v.id||r.raiseInvoiceId===v.id).map(r=>`ملف تأمينات${r.fileNo?" "+r.fileNo:""}`), ...state.closeout.filter(c=>[c.finalInvoiceId,c.wgInvoiceId,c.fiInvoiceId].includes(v.id)).map(()=>"متابعة ما بعد الختامي"), ...(state.matan||[]).filter(a=>a.invoiceId===v.id).map(()=>"تحليل خامات")];
         if(refs.length){ toast(`المستخلص ده مربوط بـ: ${uniq(refs).join("، ")}. فك الربط الأول قبل الحذف.`); return; }
         confirmBtn(del,"اضغط مرة أخرى للتأكيد",async()=>{ try{await delRef(db.collection("invoices").doc(v.id)); dlg.close(); toast("تم حذف المستخلص"); logAct(`حذف ${certLabel(v)} · ${pName(p0,true)}`, "", v.projectId);}catch{toast("تعذر الحذف");} }); };
       refresh();
@@ -6299,14 +6318,15 @@ function renderIns(){
   const doneC = state.ins.filter(insCertDone).length;
   const all = state.ins.filter(r=>!insCertDone(r)).map(r=>[r, proj(r.projectId)]);
   const open = all.filter(([r])=>!insDone(r));
-  const due = open.reduce((s,[r])=>s+num(r.amountDue),0);
+  const unpaid = open.filter(([r])=>!/تم الدفع/.test(r.status||"")); /* «تم الدفع – منتظر التسوية» اتدفع خلاص — زي التقرير المطبوع */
+  const due = unpaid.reduce((s,[r])=>s+num(r.amountDue),0);
   const lateF = open.filter(([r])=>r.nextDate && r.nextDate<today()).length;
   const certsMissing = state.invoices.filter(v=>calc(v).insLabel==="لم يتم استخراج الشهادة").length;
   const raised = state.invoices.filter(v=>v.insStatus==="تعلية" && calc(v).insLabel==="تم عمل تعلية"), raisedSum = raised.reduce((a,v)=>a+num(v.insRaise),0);
   const cur = `<small>${esc(cfg.currency||"")}</small>`;
   $("#insKpis").innerHTML = `
     <div class="kpi lead"><span class="lbl">${ico("shield")}ملفات تحت المتابعة</span><span class="val num">${open.length}</span><span class="sub">${doneC?`${doneC} ملف اتطلعت شهادته واتشال من الكشف`:`من ${all.length} ملف`}</span></div>
-    <div class="kpi ${due?"wn":""}"><span class="lbl">${ico("money")}مبالغ مطلوب دفعها للتأمينات</span><span class="val">${money(due)}${cur}</span><span class="sub">${open.filter(([r])=>num(r.amountDue)).length} ملف عليه مبلغ</span></div>
+    <div class="kpi ${due?"wn":""}"><span class="lbl">${ico("money")}مبالغ مطلوب دفعها للتأمينات</span><span class="val">${money(due)}${cur}</span><span class="sub">${unpaid.filter(([r])=>num(r.amountDue)).length} ملف عليه مبلغ</span></div>
     <div class="kpi ${lateF?"hl":""}"><span class="lbl">${ico("clock")}متابعات تجاوزت موعدها</span><span class="val num">${lateF}</span><span class="sub">تجاوز موعد المتابعة التالية</span></div>
     <div class="kpi ${certsMissing?"wn":""}"><span class="lbl">${ico("doc")}في انتظار شهادة التأمينات</span><span class="val num">${certsMissing}</span><span class="sub">${raised.length?`+ ${raised.length} مستخلص اتعملهم تعلية (${fmt(raisedSum)})`:"مستخلص دون شهادة ولا تعلية"}</span></div>`;
   const f=state.insFilter, sts=uniq([...(cfg.insStatuses||[]), ...state.ins.map(r=>r.status)]);
@@ -6314,7 +6334,7 @@ function renderIns(){
     $("#nStatusF").innerHTML = o("","كل الملفات",all.length) + sts.map(st=>[st,all.filter(([r])=>r.status===st).length]).filter(([st,n])=>n||f.status===st).map(([st,n])=>o(st,st,n)).join("") + (noSt||f.status==="__none"?o("__none","بدون حالة",noSt):"") + (doneC||f.status==="__done"?o("__done","الشهادات المستخرجة",doneC):"");
     $("#nStatusF").classList.toggle("on", !!f.status); }
   const rowsAll = insFiltered(), rows = state.insReadyOnly ? rowsAll.filter(([r])=>insReadyPay(r)) : rowsAll;
-  { const rd=state.ins.filter(insReadyPay), amt=rd.reduce((a,r)=>a+num(r.amountDue),0); [...state.isel].forEach(id=>{ if(!state.ins.some(r=>r.id===id)) state.isel.delete(id); });
+  { const rd=rowsAll.map(([r])=>r).filter(insReadyPay), amt=rd.reduce((a,r)=>a+num(r.amountDue),0); [...state.isel].forEach(id=>{ if(!state.ins.some(r=>r.id===id)) state.isel.delete(id); });
     $("#insReadyBar").innerHTML = `<button type="button" class="rdy-f ${state.insReadyOnly?"on":""}" data-insready aria-pressed="${state.insReadyOnly}">${ico("money")}جاهز فعليًا للدفع <b class="num">${rd.length}</b>${rd.length?`<span class="num">${fmt(amt)} ${esc(state.cfg.currency||"ج.م")}</span>`:""}</button>${rd.length?`<button type="button" class="btn sm" data-inselready>${ico("check")}تحديد الجاهز</button>`:""}${state.isel.size?`<button type="button" class="btn sm wa-send" data-inswa>${ico("wa")}واتساب (${state.isel.size})</button><button type="button" class="btn sm" data-insclaim>${ico("print")}نموذج مطالبة (${state.isel.size})</button><button type="button" class="btn sm ghost" data-inselclr>${ico("x")}إلغاء التحديد</button>`:`<span class="faint small">${rd.length?"حدّد الملفات من المربع اللي جنب اسم المشروع":"علّم «جاهز فعليًا للدفع» من جوه ملف التأمينات لما المبلغ يبقى نهائي"}</span>`}`; }
   $("#insCount").textContent = `${rows.length} ملف`;
   { const arch=f.status==="__done"; $("#insView").innerHTML=`<button type="button" data-v="" aria-pressed="${!arch}">الجارية <b class="num">${all.length}</b></button><button type="button" data-v="__done" aria-pressed="${arch}">${ico("box")}الأرشيف <b class="num">${doneC}</b></button>`;
@@ -6531,7 +6551,7 @@ function insDialog(r, preId){
    - بيانات المتابعة في مجموعة closeout (مستند لكل مشروع، رقمه = رقم المشروع)
    ===================================================================== */
 const CO_WG = "رد ضمان أعمال", CO_FI = "رد تأمين نهائي";
-const isFinalInv = v => isWork(v.type) && /ختامي/.test(v.certNo||"");
+const isFinalInv = v => isWork(v.type) && /ختامي|[أاإ]خير[ةه]?(\s|$)/.test(v.certNo||""); /* «أولى وأخيرة» ختامي برضه */
 const isOneShotFinal = v => !!v && isWork(v.type) && /(أول|اول|إول)[ىيه]?\s*و\s*(ال)?(ختامي|[أاإ]خير)/.test(v.certNo||"");
 const isoDate = d => { const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(d||"")); return m && !isNaN(Date.UTC(+m[1],+m[2]-1,+m[3])) ? m[0] : ""; };
 const addYear = d => { d=isoDate(d); if(!d) return ""; const [y,m,dd]=d.split("-").map(Number); const t=new Date(Date.UTC(y+1,m-1,dd)); if(t.getUTCMonth()!==m-1) t.setUTCDate(0); return t.toISOString().slice(0,10); };
@@ -7131,7 +7151,7 @@ document.addEventListener("click", e=>{
   if(e.target.closest("[data-mpready]")){ state.mpReadyOnly=!state.mpReadyOnly; renderMp(); return; }
   if(e.target.closest("[data-mpselready]")){ state.psel.clear(); (state.mpReadyShown||[]).forEach(id=>state.sel.add(id)); renderMp(); renderBulk(); return; }
   if(e.target.closest("[data-insready]")){ state.insReadyOnly=!state.insReadyOnly; renderIns(); return; }
-  if(e.target.closest("[data-inselready]")){ state.ins.filter(insReadyPay).forEach(r=>state.isel.add(r.id)); renderIns(); return; }
+  if(e.target.closest("[data-inselready]")){ insFiltered().map(([r])=>r).filter(insReadyPay).forEach(r=>state.isel.add(r.id)); renderIns(); return; }
   if(e.target.closest("[data-inselclr]")){ state.isel.clear(); renderIns(); return; }
   if(e.target.closest("[data-inswa]")){ waDialog([...state.isel], "ins"); return; }
   if(e.target.closest("[data-insclaim]")){ claimDialog("ins", [...state.isel].map(id=>state.ins.find(r=>r.id===id)).filter(Boolean), true); return; }
@@ -7761,8 +7781,8 @@ const AR_MONTHS=["يناير","فبراير","مارس","أبريل","مايو",
 const monthLbl = ym => { const [y,m]=ym.split("-"); return `${AR_MONTHS[+m-1]} ${y}`; };
 function plList(){
   const q=qNorm($("#plSearch").value||""), per=$("#plPer").value, co=$("#plCo").value, t=today();
-  const m0=t.slice(0,7), d=new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); const m1=d.toISOString().slice(0,7);
-  const d90=new Date(Date.now()-90*864e5).toISOString().slice(0,10), y0=t.slice(0,4);
+  const m0=t.slice(0,7), m1=ymAdd(m0,-1);
+  const d90=addDays(t,-90), y0=t.slice(0,4);
   return state.invoices.filter(v=>v.paid==="نعم").map(v=>[v,calc(v)]).filter(([v,k])=>{
     const pd=/^\d{4}-\d{2}-\d{2}/.test(v.paidDate||"") ? v.paidDate : "";
     if(per==="none" && pd) return false; if(per==="m0" && !pd.startsWith(m0)) return false; if(per==="m1" && !pd.startsWith(m1)) return false;
