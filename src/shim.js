@@ -51,15 +51,27 @@
     if(loadedLocal) sub.emit();
     return () => subs.get(collection)?.delete(sub);
   }
+  /* أي تغيير في طابور التعديلات بيتعمل واحد ورا التاني (حفظ من المستخدم / نتيجة رفع)، عشان ما يمسحوش شغل بعض */
+  let chain = Promise.resolve();
+  const locked = fn => { const r = chain.then(fn); chain = r.catch(() => {}); return r; };
   async function writeLocal(collection, id, op, data){
-    const k = K(collection, id), prev = pending.get(k), s = server.get(k);
-    const base = prev ? prev.base : (s ? { version: s.version, data: s.data, deleted: s.deleted } : null);
-    const p = { k, collection, id, op, data: op === "delete" ? null : JSON.parse(JSON.stringify(data)), base, at: new Date().toISOString(), n: genId() };
-    /* التعديل يدخل طابور المزامنة بس بعد ما يتحفظ على الجهاز فعلاً — لو الحفظ المحلي فشل، القديم يفضل زي ما هو */
-    await idbWrite("pending", st => st.put(p));
-    pending.set(k, p);
-    touch(collection);
-    scheduleFlush(300);
+    /* seen = اللي كان ظاهر للمستخدم لحظة الحفظ. لو نتيجة رفع أو تعديل زميل دخلوا قبل ما دوره ييجي في الطابور، بنطبّق فرقه هو بس على الأحدث */
+    const k = K(collection, id), seen = view(k), before = pending.get(k), mine = op === "delete" ? null : JSON.parse(JSON.stringify(data));
+    await locked(async () => {
+      const prev = pending.get(k), s = server.get(k), now = view(k);
+      let base = prev ? prev.base : (s ? { version: s.version, data: s.data, deleted: s.deleted } : null), out = mine;
+      if(now !== seen && seen){
+        if(op === "delete"){ if(now && J(now) !== J(seen)) base = { version: -1, data: seen, deleted: false }; } // اتغيّر بعد ما شافه: flushOne يقرر
+        else if(now) out = merge3(seen, mine, now, []);
+        else if(!prev && before?.op !== "delete"){ conflictsNote.push({ c: collection, id, fields: ["__delRemote"] }); scheduleFlush(300); return; } // زميل حذفه في اللحظة دي
+      }
+      const p = { k, collection, id, op, data: out, base, at: new Date().toISOString(), n: genId() };
+      /* التعديل يدخل طابور المزامنة بس بعد ما يتحفظ على الجهاز فعلاً — لو الحفظ المحلي فشل، القديم يفضل زي ما هو */
+      await idbWrite("pending", st => st.put(p));
+      pending.set(k, p);
+      touch(collection);
+      scheduleFlush(300);
+    });
   }
   class DocRef {
     constructor(c, id){ this.collection = c; this.id = id; }
@@ -81,7 +93,9 @@
   /* ---------- المزامنة ---------- */
   const online = () => navigator.onLine !== false;
   let syncing = false, lastErr = "", flushTimer = null, conflictsNote = [];
-  const J = x => JSON.stringify(x ?? null);
+  /* مقارنة من غير ما ترتيب الخانات يفرق: السيرفر (jsonb) بيرجّع الخانات بترتيب مختلف عن اللي اتبعت */
+  const norm = x => Array.isArray(x) ? x.map(norm) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map(k => [k, norm(x[k])])) : x;
+  const J = x => JSON.stringify(norm(x ?? null));
   const UNION = new Set(["stageLog", "log", "requests", "dateLog", "milestones", "wgPayments", "fiPayments"]);
   /* دمج ثلاثي للقوايم: اللي اتشال من عندك يتشال، اللي اتضاف عندك يتضاف، واللي الزميل ضافه أو شاله يفضل زي ما عمله
      (تعديل دفعة = شيل القديمة + إضافة الجديدة، فمش بتتكرر) */
@@ -126,9 +140,15 @@
       rows.push(...data); if(data.length < step) break;
       const last = data[data.length - 1].updated_at;
       if(data[0].updated_at === last){
-        for(let off = step; ; off += step){
-          const r2 = await sb.from("docs").select(COLS).eq("updated_at", last).order("collection", { ascending: true }).order("id", { ascending: true }).range(off, off + step - 1);
-          if(r2.error) throw r2.error; rows.push(...r2.data); if(r2.data.length < step) break;
+        /* بنكمل من بعد آخر صف وصل (مش بإزاحة): لو صف اتعدل بين صفحتين الباقي ما بيتزحزحش ومفيش صف بيتخطّى */
+        let at = data[data.length - 1], sameColl = true;
+        for(let g2 = 0; g2 < 5000; g2++){
+          let q2 = sb.from("docs").select(COLS).eq("updated_at", last);
+          q2 = sameColl ? q2.eq("collection", at.collection).gt("id", at.id) : q2.gt("collection", at.collection);
+          const r2 = await q2.order("collection", { ascending: true }).order("id", { ascending: true }).limit(step);
+          if(r2.error) throw r2.error; rows.push(...r2.data);
+          if(r2.data.length) at = r2.data[r2.data.length - 1];
+          if(r2.data.length < step){ if(!sameColl) break; sameColl = false; } else sameColl = true;
         }
         cursor = last; strict = true;
       } else { cursor = last; strict = false; }
@@ -164,7 +184,8 @@
   async function flush(){
     if(syncing || !online() || !session) return; syncing = true; updateSyncUi(); let badItem = false;
     try{
-      for(const p of [...pending.values()]){
+      for(const p0 of [...pending.values()]){
+        const p = pending.get(p0.k); if(!p) continue; // أحدث نسخة من التعديل
         let r; try{ r = await flushOne(p); if(r.retry) r = await flushOne(p); }
         catch(e){
           if(e?.code === "42501" || /row-level security|permission/i.test(e?.message || "")){ pending.delete(p.k); await idbWrite("pending", st => st.delete(p.k)); touch(p.collection); toastSafe("مالكش صلاحية تعديل — اتلغى تعديل على «" + p.id + "»"); continue; }
@@ -173,12 +194,20 @@
         }
         if(r.retry) continue;
         const same = (a, b) => a.n && b.n ? a.n === b.n : a.at === b.at;
-        const cp = pending.get(p.k); if(cp && !same(cp, p)){ if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row));
-            /* اتعمل تعديل تاني وقت الرفع: نطبّق فرقه (عن اللي اترفع) على النتيجة اللي على السيرفر — علشان ما نرجّعش خانات زميل اتدمجت في الرفع الأول */
-            if(cp.op !== "delete" && p.op !== "delete" && !r.row.deleted && !r.skip){ const f = []; cp.data = merge3(p.data, cp.data, r.row.data, f); }
-            cp.base = { version: r.row.version, data: r.row.data, deleted: !!r.row.deleted }; await idbWrite("pending", st => st.put(cp)); } continue; }
-        pending.delete(p.k); await idbWrite("pending", st => st.delete(p.k));
-        if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
+        await locked(async () => {
+          if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
+          const cp = pending.get(p.k); if(!cp) return;
+          if(same(cp, p)){ await idbWrite("pending", st => st.delete(p.k)); pending.delete(p.k); return; }
+          if(!r.row) { cp.base = null; await idbWrite("pending", st => st.put(cp)); return; }
+          /* اتعمل تعديل تاني وقت الرفع */
+          const gone = !!r.row.deleted;
+          if(r.skip && gone){ await idbWrite("pending", st => st.delete(p.k)); pending.delete(p.k); return; } // زميل حذف السجل: التعديل التاني كمان ما يرجّعوش
+          const q = { ...cp, base: { version: r.row.version, data: r.row.data, deleted: gone } };
+          if(cp.op === "delete"){ if(!gone && p.op !== "delete" && J(r.row.data) !== J(p.data)) q.base = { version: -1, data: p.data, deleted: false }; } // الرفع دمج تعديل زميل المستخدم ما شافوش: flushOne ما يحذفوش
+          /* نطبّق فرق التعديل التاني بس على النتيجة اللي على السيرفر — علشان ما نرجّعش خانات زميل */
+          else if(!gone){ const from = p.op === "delete" ? p.base?.data : p.data; if(from) q.data = merge3(from, cp.data, r.row.data, []); }
+          await idbWrite("pending", st => st.put(q)); pending.set(p.k, q);
+        });
         touch(p.collection);
       }
       await pull();
@@ -229,6 +258,8 @@
       (ids || []).forEach(id => out[id] = { name: cache[id] || "" }); return out;
     }
   };
+  /* هل البيانات كاملة على الجهاز؟ (اتجابت كلها مرة على الأقل) — النسخة الاحتياطية ما تتعملش من بيانات ناقصة */
+  window.__dbFull = () => loadedLocal && (!!window.__dbPulled || !!lastSync);
   const downloadsApi = { save: async ({ filename, data }) => {
     const blob = data instanceof Blob ? data : new Blob([data], { type: /\.html?$/i.test(filename) ? "text/html;charset=utf-8" : "application/octet-stream" });
     const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); return { status: "saved" }; } };

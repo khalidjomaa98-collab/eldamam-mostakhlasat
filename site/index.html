@@ -3152,15 +3152,27 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
     if(loadedLocal) sub.emit();
     return () => subs.get(collection)?.delete(sub);
   }
+  /* أي تغيير في طابور التعديلات بيتعمل واحد ورا التاني (حفظ من المستخدم / نتيجة رفع)، عشان ما يمسحوش شغل بعض */
+  let chain = Promise.resolve();
+  const locked = fn => { const r = chain.then(fn); chain = r.catch(() => {}); return r; };
   async function writeLocal(collection, id, op, data){
-    const k = K(collection, id), prev = pending.get(k), s = server.get(k);
-    const base = prev ? prev.base : (s ? { version: s.version, data: s.data, deleted: s.deleted } : null);
-    const p = { k, collection, id, op, data: op === "delete" ? null : JSON.parse(JSON.stringify(data)), base, at: new Date().toISOString(), n: genId() };
-    /* التعديل يدخل طابور المزامنة بس بعد ما يتحفظ على الجهاز فعلاً — لو الحفظ المحلي فشل، القديم يفضل زي ما هو */
-    await idbWrite("pending", st => st.put(p));
-    pending.set(k, p);
-    touch(collection);
-    scheduleFlush(300);
+    /* seen = اللي كان ظاهر للمستخدم لحظة الحفظ. لو نتيجة رفع أو تعديل زميل دخلوا قبل ما دوره ييجي في الطابور، بنطبّق فرقه هو بس على الأحدث */
+    const k = K(collection, id), seen = view(k), before = pending.get(k), mine = op === "delete" ? null : JSON.parse(JSON.stringify(data));
+    await locked(async () => {
+      const prev = pending.get(k), s = server.get(k), now = view(k);
+      let base = prev ? prev.base : (s ? { version: s.version, data: s.data, deleted: s.deleted } : null), out = mine;
+      if(now !== seen && seen){
+        if(op === "delete"){ if(now && J(now) !== J(seen)) base = { version: -1, data: seen, deleted: false }; } // اتغيّر بعد ما شافه: flushOne يقرر
+        else if(now) out = merge3(seen, mine, now, []);
+        else if(!prev && before?.op !== "delete"){ conflictsNote.push({ c: collection, id, fields: ["__delRemote"] }); scheduleFlush(300); return; } // زميل حذفه في اللحظة دي
+      }
+      const p = { k, collection, id, op, data: out, base, at: new Date().toISOString(), n: genId() };
+      /* التعديل يدخل طابور المزامنة بس بعد ما يتحفظ على الجهاز فعلاً — لو الحفظ المحلي فشل، القديم يفضل زي ما هو */
+      await idbWrite("pending", st => st.put(p));
+      pending.set(k, p);
+      touch(collection);
+      scheduleFlush(300);
+    });
   }
   class DocRef {
     constructor(c, id){ this.collection = c; this.id = id; }
@@ -3182,7 +3194,9 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
   /* ---------- المزامنة ---------- */
   const online = () => navigator.onLine !== false;
   let syncing = false, lastErr = "", flushTimer = null, conflictsNote = [];
-  const J = x => JSON.stringify(x ?? null);
+  /* مقارنة من غير ما ترتيب الخانات يفرق: السيرفر (jsonb) بيرجّع الخانات بترتيب مختلف عن اللي اتبعت */
+  const norm = x => Array.isArray(x) ? x.map(norm) : x && typeof x === "object" ? Object.fromEntries(Object.keys(x).sort().map(k => [k, norm(x[k])])) : x;
+  const J = x => JSON.stringify(norm(x ?? null));
   const UNION = new Set(["stageLog", "log", "requests", "dateLog", "milestones", "wgPayments", "fiPayments"]);
   /* دمج ثلاثي للقوايم: اللي اتشال من عندك يتشال، اللي اتضاف عندك يتضاف، واللي الزميل ضافه أو شاله يفضل زي ما عمله
      (تعديل دفعة = شيل القديمة + إضافة الجديدة، فمش بتتكرر) */
@@ -3227,9 +3241,15 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
       rows.push(...data); if(data.length < step) break;
       const last = data[data.length - 1].updated_at;
       if(data[0].updated_at === last){
-        for(let off = step; ; off += step){
-          const r2 = await sb.from("docs").select(COLS).eq("updated_at", last).order("collection", { ascending: true }).order("id", { ascending: true }).range(off, off + step - 1);
-          if(r2.error) throw r2.error; rows.push(...r2.data); if(r2.data.length < step) break;
+        /* بنكمل من بعد آخر صف وصل (مش بإزاحة): لو صف اتعدل بين صفحتين الباقي ما بيتزحزحش ومفيش صف بيتخطّى */
+        let at = data[data.length - 1], sameColl = true;
+        for(let g2 = 0; g2 < 5000; g2++){
+          let q2 = sb.from("docs").select(COLS).eq("updated_at", last);
+          q2 = sameColl ? q2.eq("collection", at.collection).gt("id", at.id) : q2.gt("collection", at.collection);
+          const r2 = await q2.order("collection", { ascending: true }).order("id", { ascending: true }).limit(step);
+          if(r2.error) throw r2.error; rows.push(...r2.data);
+          if(r2.data.length) at = r2.data[r2.data.length - 1];
+          if(r2.data.length < step){ if(!sameColl) break; sameColl = false; } else sameColl = true;
         }
         cursor = last; strict = true;
       } else { cursor = last; strict = false; }
@@ -3265,7 +3285,8 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
   async function flush(){
     if(syncing || !online() || !session) return; syncing = true; updateSyncUi(); let badItem = false;
     try{
-      for(const p of [...pending.values()]){
+      for(const p0 of [...pending.values()]){
+        const p = pending.get(p0.k); if(!p) continue; // أحدث نسخة من التعديل
         let r; try{ r = await flushOne(p); if(r.retry) r = await flushOne(p); }
         catch(e){
           if(e?.code === "42501" || /row-level security|permission/i.test(e?.message || "")){ pending.delete(p.k); await idbWrite("pending", st => st.delete(p.k)); touch(p.collection); toastSafe("مالكش صلاحية تعديل — اتلغى تعديل على «" + p.id + "»"); continue; }
@@ -3274,12 +3295,20 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
         }
         if(r.retry) continue;
         const same = (a, b) => a.n && b.n ? a.n === b.n : a.at === b.at;
-        const cp = pending.get(p.k); if(cp && !same(cp, p)){ if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row));
-            /* اتعمل تعديل تاني وقت الرفع: نطبّق فرقه (عن اللي اترفع) على النتيجة اللي على السيرفر — علشان ما نرجّعش خانات زميل اتدمجت في الرفع الأول */
-            if(cp.op !== "delete" && p.op !== "delete" && !r.row.deleted && !r.skip){ const f = []; cp.data = merge3(p.data, cp.data, r.row.data, f); }
-            cp.base = { version: r.row.version, data: r.row.data, deleted: !!r.row.deleted }; await idbWrite("pending", st => st.put(cp)); } continue; }
-        pending.delete(p.k); await idbWrite("pending", st => st.delete(p.k));
-        if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
+        await locked(async () => {
+          if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
+          const cp = pending.get(p.k); if(!cp) return;
+          if(same(cp, p)){ await idbWrite("pending", st => st.delete(p.k)); pending.delete(p.k); return; }
+          if(!r.row) { cp.base = null; await idbWrite("pending", st => st.put(cp)); return; }
+          /* اتعمل تعديل تاني وقت الرفع */
+          const gone = !!r.row.deleted;
+          if(r.skip && gone){ await idbWrite("pending", st => st.delete(p.k)); pending.delete(p.k); return; } // زميل حذف السجل: التعديل التاني كمان ما يرجّعوش
+          const q = { ...cp, base: { version: r.row.version, data: r.row.data, deleted: gone } };
+          if(cp.op === "delete"){ if(!gone && p.op !== "delete" && J(r.row.data) !== J(p.data)) q.base = { version: -1, data: p.data, deleted: false }; } // الرفع دمج تعديل زميل المستخدم ما شافوش: flushOne ما يحذفوش
+          /* نطبّق فرق التعديل التاني بس على النتيجة اللي على السيرفر — علشان ما نرجّعش خانات زميل */
+          else if(!gone){ const from = p.op === "delete" ? p.base?.data : p.data; if(from) q.data = merge3(from, cp.data, r.row.data, []); }
+          await idbWrite("pending", st => st.put(q)); pending.set(p.k, q);
+        });
         touch(p.collection);
       }
       await pull();
@@ -3330,6 +3359,8 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
       (ids || []).forEach(id => out[id] = { name: cache[id] || "" }); return out;
     }
   };
+  /* هل البيانات كاملة على الجهاز؟ (اتجابت كلها مرة على الأقل) — النسخة الاحتياطية ما تتعملش من بيانات ناقصة */
+  window.__dbFull = () => loadedLocal && (!!window.__dbPulled || !!lastSync);
   const downloadsApi = { save: async ({ filename, data }) => {
     const blob = data instanceof Blob ? data : new Blob([data], { type: /\.html?$/i.test(filename) ? "text/html;charset=utf-8" : "application/octet-stream" });
     const url = URL.createObjectURL(blob), a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000); return { status: "saved" }; } };
@@ -3992,6 +4023,8 @@ function dedCompute(o){
   const neg = Object.entries(L).filter(([,n])=>n<0).map(([k])=>k);
   return {L, G, X, total, bank, rnd, pct: G ? bank/G : 0, neg};
 }
+/* نتيجة تنفع تتكتب لوحدها في «المتوقع للبنك»: مفيش بند بالسالب والصافي نفسه أكبر من صفر */
+const dedOk = r => !!r && !r.miss && !r.err && !r.neg?.length && r.bank>0;
 /* حساب المستخلص من بياناته وإعدادات عقده — null لو ناقص حاجة */
 function dedForInv(v, over){
   if(!v || !isWork(v.type)) return null;
@@ -5158,7 +5191,8 @@ const footBtns = (saveTxt, delId) => state.canWrite ? `<button class="btn primar
 function rebase(list, id, orig, data){
   const lat=list.find(x=>x.id===id); if(orig && !lat) return null; /* زميل حذف السجل والنافذة مفتوحة — save() بيرفض ويقول */
   if(!orig || lat===orig) return data;
-  const S=JSON.stringify, o=stripId(orig), L=stripId(lat), out={...L};
+  /* ترتيب الخانات جوه العناصر بيختلف بعد الرجوع من السيرفر — المقارنة من غيره */
+  const nk=x=>Array.isArray(x)?x.map(nk):x&&typeof x==="object"?Object.fromEntries(Object.keys(x).sort().map(k=>[k,nk(x[k])])):x, S=x=>JSON.stringify(nk(x)), o=stripId(orig), L=stripId(lat), out={...L};
   for(const k of Object.keys(data)){ if(S(data[k])!==S(o[k])) out[k]=data[k]; }
   /* خانة اتشالت من النسخة اللي بنحفظها (ومحدش غيّرها بعدنا) تتشال من الناتج كمان */
   for(const k of Object.keys(o)){ if(!(k in data) && S(L[k])===S(o[k])) delete out[k]; }
@@ -5223,10 +5257,11 @@ async function save(ref, data){
 async function refreshAutoBank(pid, exceptId){
   if(!pid || !state.canWrite) return; memo.clear();
   for(const x of state.invoices.filter(y=>y.projectId===pid && y.id!==exceptId && y.bankAuto && y.paid!=="نعم" && isWork(y.type))){
-    const r=dedForInv(x); if(!r || r.miss || r.err || r.neg?.length || String(r.bank)===String(x.bankExpected)) continue;
+    const r=dedForInv(x); if(!r || r.miss) continue;
+    const nb = dedOk(r) ? r.bank : ""; if(String(nb)===String(x.bankExpected??"")) continue; /* الحسبة بقت مش صالحة: المحسوب القديم يتشال بدل ما يفضل غلط */
     const old=x.bankExpected;
-    await db.collection("invoices").doc(x.id).set({...stripId(x), bankExpected:r.bank, updatedAt:new Date().toISOString(), updatedBy:myId||""});
-    logAct(`حدّث «المتوقع للبنك» المحسوب لـ ${certLabel(x)} · ${pName(proj(pid),true)} بعد تعديل على العقد — ${fmt(old)} ← ${fmt(r.bank)}`, x.id, pid);
+    await db.collection("invoices").doc(x.id).set({...stripId(x), bankExpected:nb, updatedAt:new Date().toISOString(), updatedBy:myId||""});
+    logAct(`حدّث «المتوقع للبنك» المحسوب لـ ${certLabel(x)} · ${pName(proj(pid),true)} بعد تعديل على العقد — ${has(old)&&old!==""?fmt(old):"فاضي"} ← ${nb===""?"فاضي (الحسبة مش صالحة)":fmt(nb)}`, x.id, pid);
   }
 }
 function confirmBtn(btn, label, onYes){
@@ -5419,8 +5454,9 @@ function invDialog(v, projectId){
         const t0={...data, id:d.id, _draft:true}; if(val("dTyp")!==dedTypeOf(t0)) dc.typ=val("dTyp"); if(cNum(val("dDef"))>0) dc.deferred=cNum(val("dDef"));
         if(Object.keys(dc).length) data.dedCalc=dc; else if(d.dedCalc) data.dedCalc=null; else delete data.dedCalc;
         const r=dedForInv({...data, id:d.id, _draft:true});
-        const ok = r && !r.miss && !r.err && !r.neg?.length;
+        const ok = dedOk(r);
         if(ok && (data.paid!=="نعم" || !v) && (!has(data.bankExpected) || data.bankExpected==="" || st.bankAuto)){ if(String(data.bankExpected)!==String(r.bank)) toast(`المتوقع للبنك اتحسب لوحده: ${fmt(r.bank)}`); data.bankExpected=r.bank; data.bankAuto=true; }
+        else if(st.bankAuto && data.paid!=="نعم" && r && !r.miss && !ok){ data.bankExpected=""; data.bankAuto=true; toast("«المتوقع للبنك» اتساب فاضي: الحسبة طالعة بالسالب أو مش صالحة — راجع الخامات و«فرق مصرح بصرفه»",{err:true}); }
         else data.bankAuto = !!(st.bankAuto && ok && String(data.bankExpected)===String(r.bank)); }
       const dup = state.invoices.find(x=>x.id!==v?.id && x.projectId===p.id && (x.certNo||"").trim()===data.certNo && (x.type||"مستخلص أعمال")===data.type);
       if(dup){ toast(`المستخلص «${certLabel(data)}» مسجل من قبل على نفس العقد`); return; }
@@ -5534,9 +5570,10 @@ function invDialog(v, projectId){
         out.innerHTML = `<div class="calcs ded-k"><div><span>المستحق في الصرف ده</span><b class="num">${fmt(r.G)}</b></div><div><span>إجمالي الاستقطاعات</span><b class="num">${fmt(r.total)}</b><small>${pctTxt(r.G?r.total/r.G:0)} من المستحق</small></div><div class="hl"><span>الصافي المحوّل للبنك</span><b class="num">${fmt(r.bank)}</b><small>مقرّب لأقل ${fmt(r.rnd)}</small></div>${r.rest?`<div><span>لما يتصرف الفرق المؤجل</span><b class="num">${fmt(r.rest.bank)}</b></div>`:""}${act.length?`<div><span>الفعلي في كشف الاستقطاعات</span><b class="num">${fmt(aBank)}</b><small>الفرق عن المحسوب${expLab} ${fmt(expBank-aBank)}</small></div>`:""}</div>
           <div class="tscroll"><table class="dt ded-t"><thead><tr><th>البند</th><th class="n">المحسوب</th>${act.length?`<th class="n">الفعلي من الكشف</th>`:""}</tr></thead><tbody>${rows.map(([k2,l])=>`<tr><td>${l}</td><td class="n">${cell(r.L[k2]||0)}</td>${act.length?`<td class="n">${cell(A[k2]??0)}</td>`:""}</tr>`).join("")}
           <tr class="ded-tot"><td>الصافي للبنك</td><td class="n"><b class="num">${fmt(r.bank)}</b></td>${act.length?`<td class="n"><b class="num">${fmt(aBank)}</b></td>`:""}</tr></tbody></table></div>
+          ${r.bank<=0?`<div class="warnline">${ico("warn")} الاستقطاعات أكبر من المستحق في الصرف ده، فالصافي مش طالع بالموجب — راجع الخامات و«فرق مصرح بصرفه». المتوقع للبنك مش هيتكتب لوحده.</div>`:""}
           ${r.neg?.length||r.rest?.neg?.length?`<div class="warnline">${ico("warn")} فيه بنود طالعة بالسالب (${[...(r.neg||[]),...(r.rest?.neg||[])].map(k=>esc(DED_LINES.find(x=>x[0]===k)?.[1]||k)).join("، ")}) — راجع «فرق مصرح بصرفه» على المستند. المتوقع للبنك مش هيتكتب لوحده.</div>`:""}
           ${act.length?`<p class="hint">الفعلي من كشف الاستقطاعات: ${act.map(x=>`صفحة ${esc(x.page)}${x.pay?` · صرف <span class="dte">${dmy(x.pay)}</span>`:""}`).join("، ")}. «استقطاع غير مبوّب» في الفعلي = المبلغ − البنود المكتوبة − التحويل.</p>`:""}
-          ${state.canWrite?`<div class="vf-f"><button type="button" class="btn sm" id="dedUse">${ico("check")}استخدمه كالمتوقع للبنك</button></div>`:""}`;
+          ${state.canWrite && r.bank>0?`<div class="vf-f"><button type="button" class="btn sm" id="dedUse">${ico("check")}استخدمه كالمتوقع للبنك</button></div>`:""}`;
         out.querySelector("#dedUse")?.addEventListener("click",()=>{ const e=form.querySelector("#vBank"); const f=e.closest(".f"); if(f?._lkUnlock) f._lkUnlock(); e.value=String(r.bank); e.dispatchEvent(new Event("input",{bubbles:true})); st.bankAuto=true; toast(`اتكتب ${fmt(r.bank)} في «المتوقع تحويله للبنك»`); });
       };
       { const p=proj(d.projectId), pc=dedProj(p), c={...pc, ...(d.dedCalc||{})};
@@ -7506,6 +7543,11 @@ async function exportMpXlsx(){
   await offer(`كشف القوة العاملة ${today()}.xlsx`, new Uint8Array(X.write(wb,{bookType:"xlsx",type:"array"})));
 }
 async function exportBackup(){
+  /* النسخة ما تتعملش قبل ما البيانات تكمل تحميل (كانت ممكن تنزل فاضية أو ناقصة) */
+  if(!window.__dbPulled && navigator.onLine){ toast("استنى لحظة — البيانات لسه بتتحمّل، والنسخة هتنزل لوحدها");
+    await new Promise(res=>{ const t=setTimeout(res,20000); addEventListener("db-pulled",()=>{ clearTimeout(t); setTimeout(res,150); },{once:true}); }); }
+  if(!window.__dbFull?.() || !state.loaded.p || !state.loaded.i){ toast("تعذر عمل نسخة احتياطية: البيانات لسه ما اتحمّلتش كلها على الجهاز. اتأكد من الإنترنت وحاول تاني",{err:true}); return; }
+  if(!window.__dbPulled) toast("النسخة دي من البيانات المحفوظة على الجهاز — آخر تعديلات زمايلك ممكن تكون مش فيها");
   memo.clear();
   const P=[["م","رقم العقد","اسم المشروع","اسم مختصر للعرض","موقع المشروع","جهة الإسناد","الشركة","كود العقد الموحد","تاريخ العقد","رقم المقايسة","إجمالي أعمال العقد","إجمالي أعمال العقد بعد التخفيض","رقم ملف التأمينات","ملاحظات","عدد المستخلصات","نسبة الأجور (التأمينات)","تم التخفيض","تاريخ إخطار الخفض"],
     ...state.projects.slice().sort((a,b)=>num(a.order)-num(b.order)).map(p=>[p.order,p.contractNo,p.name,p.shortName,p.location,p.dept,p.company,p.unifiedCode,p.contractDate,p.boqNo,p.total,p.totalReduced,p.insFileNo,p.notes,state.invoices.filter(v=>v.projectId===p.id&&isWork(v.type)).length,p.wageRatio,(("reduced" in p ? p.reduced : num(p.totalReduced)>0 && Math.abs(num(p.totalReduced)-num(p.total))>0.5))?"نعم":"لا",p.reducedDate||""])];
