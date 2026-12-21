@@ -3561,7 +3561,9 @@ function dedForInv(v, over){
   const p = proj(v.projectId), k = calc(v), pc = dedProj(p), c = {...pc, ...(v.dedCalc||{}), ...(over||{})};
   if(k.net==null || !(k.net>0)) return {miss:"قيمة المستخلص"};
   if(!c.vat) return {miss:"نسبة الضريبة", cfg:c};
-  const raise = v.insStatus==="تعلية" ? (has(v.insRaise)&&num(v.insRaise)>0 ? num(v.insRaise) : r1(dedR().raise*k.net)) : 0;
+  /* التعلية بتتخصم وقت الصرف: لو الشهادة طلعت بعد ما اتصرف، الخصم اللي حصل ساعتها يفضل محسوب */
+  const actR = (v.ded||[]).reduce((a,x)=>a+num(x?.L?.raise),0), recR = num(v.insRaise)>0 ? num(v.insRaise) : actR;
+  const raise = v.insStatus==="تعلية" ? (recR>0 ? recR : r1(dedR().raise*k.net)) : v.paid==="نعم" ? ((v.ded||[]).length ? actR : recR) : 0;
   const typ = c.typ || dedTypeOf(v);
   const o = {net:k.net, mat:k.mat, typ, sys:c.sys, vat:c.vat, adv:c.adv, raise, cv:num(p?.total)||contractVal(p), stamp:c.stamp, deferred:num(c.deferred), part:num(c.deferred)>0?"p1":"full"};
   const r = dedCompute(o); if(!r) return {miss:"البيانات"}; if(r.err) return r;
@@ -5080,7 +5082,7 @@ function invDialog(v, projectId){
       const dedLive = () => {
         const out=form.querySelector("#dedOut"); if(!out) return;
         const p=curP(), pc=dedProj(p);
-        const t={...d, projectId:p?.id||"", certNo:val("vCert").trim(), type:val("vType")||"مستخلص أعمال", gross:nval("vGross"), insStatus:val("vIns"), insRaise:nval("vRaise"), id:d.id, _draft:true};
+        const t={...d, projectId:p?.id||"", certNo:val("vCert").trim(), type:val("vType")||"مستخلص أعمال", gross:nval("vGross"), insStatus:val("vIns"), insRaise:nval("vRaise"), paid:val("vPaid"), id:d.id, _draft:true};
         const sec=form.querySelector("#dedSec"); const work=isWork(t.type); sec.classList.toggle("na-h",!work); if(!work) return;
         const over={sys:val("dSys"), vat:val("dVat"), adv:val("dAdv"), typ:val("dTyp"), deferred:cNum(val("dDef"))||0};
         const r=dedForInv(t, over);
@@ -5105,7 +5107,7 @@ function invDialog(v, projectId){
         let typTouched=!!d.dedCalc?.typ;
         form.querySelector("#dTyp").addEventListener("change",()=>{ typTouched=true; });
         ["dSys","dVat","dAdv","dTyp","dDef"].forEach(id=>{ const el=form.querySelector("#"+id); el.addEventListener("change",dedLive); el.addEventListener("input",dedLive); });
-        ["vContract","vCert","vType","vGross","vIns","vRaise"].forEach(id=>{ const el=form.querySelector("#"+id); const fn=()=>{ if(id==="vContract"){ const q=dedProj(curP()); if(!d.dedCalc?.sys) form.querySelector("#dSys").value=q.sys; if(!d.dedCalc?.vat) form.querySelector("#dVat").value=q.vat||""; if(!d.dedCalc?.adv) form.querySelector("#dAdv").value=q.adv; }
+        ["vContract","vCert","vType","vGross","vIns","vRaise","vPaid"].forEach(id=>{ const el=form.querySelector("#"+id); const fn=()=>{ if(id==="vContract"){ const q=dedProj(curP()); if(!d.dedCalc?.sys) form.querySelector("#dSys").value=q.sys; if(!d.dedCalc?.vat) form.querySelector("#dVat").value=q.vat||""; if(!d.dedCalc?.adv) form.querySelector("#dAdv").value=q.adv; }
           if(!typTouched && /^(vContract|vCert|vType)$/.test(id)) form.querySelector("#dTyp").value=dedTypeOf({...d, projectId:curP()?.id||"", certNo:val("vCert").trim(), type:val("vType"), _draft:true}); dedLive(); };
           el?.addEventListener("input",fn); el?.addEventListener("change",fn); });
         box0 = form.querySelector("#matBox"); box0.addEventListener("input",()=>setTimeout(()=>{ dedLive(); stepsLive(); })); box0.addEventListener("click",()=>setTimeout(()=>{ dedLive(); stepsLive(); }));
