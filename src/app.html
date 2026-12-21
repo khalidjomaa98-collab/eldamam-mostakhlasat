@@ -6386,10 +6386,12 @@ function coCompute(p, doc){
   if(!fin) return null;
   const finPaid = fin.paid==="نعم";
   const handover = isoDate(doc?.handoverDate) || isoDate(fin.date);
+  // ضمان الأعمال = مجموع الـ5% اللي اتخصمت من كل مستخلص جاري = 5% من إجمالي آخر جاري قبل الختامي (الإجمالي تراكمي)
+  const wgBase = isOneShotFinal(fin) ? 0 : num(prevWork(fin)?.gross);
   const part = (pre, type) => {
     const key = pre+"InvoiceId";
     const inv = doc && key in doc ? (doc[key] ? vs.find(v=>v.id===doc[key])||null : null) : (vs.find(v=>v.type===type && v.paid!=="نعم") || vs.find(v=>v.type===type) || null);
-    const est = pre==="fi" && !has(doc?.[pre+"Amount"]) && !inv && contractVal(p)>0 ? Math.round(contractVal(p)*0.05) : 0;
+    const est = has(doc?.[pre+"Amount"]) || inv ? 0 : pre==="fi" ? (contractVal(p)>0 ? Math.round(contractVal(p)*0.05) : 0) : (wgBase>0 ? Math.round(wgBase*5)/100 : 0);
     const amount = has(doc?.[pre+"Amount"]) ? num(doc[pre+"Amount"]) : inv ? num(calc(inv).net) : est;
     const pays = (doc?.[pre+"Payments"]||[]).filter(x=>num(x.amount)>0);
     let collected = pays.reduce((s,x)=>s+num(x.amount),0);
@@ -6402,7 +6404,7 @@ function coCompute(p, doc){
     return {inv, amount, collected, remaining: done ? 0 : Math.max(0, amount-collected), pays, paidDate, settled, done, partial, submitted,
       note: doc?.[pre+"Note"]||"", place: inv ? calc(inv).stage : "", amountKnown: amount>0, estimated: est>0};
   };
-  const wg = part("wg", CO_WG);
+  const wg = part("wg", CO_WG); wg.base = wgBase;
   // المستخلص «أول وختامي» / «أولى وأخيرة» مبيتخصمش منه ضمان أعمال ← مفيش رد مطلوب (إلا لو اتسجل رد أو تحصيل يدوي)
   if(isOneShotFinal(fin) && !wg.inv && !wg.collected && !num(doc?.wgAmount)) Object.assign(wg, {done:true, partial:false, remaining:0, amount:0, amountKnown:true, notNeeded:true});
   // التأمين النهائي: نقدي (5% من قيمة العقد) أو خطاب ضمان — والاتنين بيرجعوا للشركة
@@ -6555,7 +6557,7 @@ function renderCo(){
     return `<tr class="cor" style="--cc:${coVar(p.company)};cursor:pointer" data-co="${esc(p.id)}">
       <td><b>${esc(pName(p,true))}</b><div class="sub2">${coTag(p.company)}${realId(p.contractNo)?` · عقد <span class="code">${esc(p.contractNo)}</span>`:""}${p.dept?` · ${esc(p.dept)}`:""}</div></td>
       <td><span class="certp">${esc(certLabel(s.fin))}</span><div class="sub2">${s.handover?`التسليم <span class="dte">${dmy(s.handover)}</span>`:`<span class="warnline small">بدون تاريخ</span>`}</div><div class="sub2">${s.finPaid?`اتصرف${s.finPaidDate?` <span class="dte">${dmy(s.finPaidDate)}</span>`:""}`:"لم يُصرف"}</div></td>
-      <td>${coToneChip(s.wg.tone, s.wg.status)}<div class="sub2">${s.wg.notNeeded?"مبيتخصمش ضمان أعمال":s.wg.amountKnown?`${fmt(s.wg.amount)}${s.wg.collected&&!s.wg.done?` · حُصّل ${fmt(s.wg.collected)}`:""}`:"القيمة لم تُسجل"}</div>${s.wg.paidDate&&s.wg.done?`<div class="sub2">صُرف <span class="dte">${dmy(s.wg.paidDate)}</span></div>`:""}</td>
+      <td>${coToneChip(s.wg.tone, s.wg.status)}<div class="sub2">${s.wg.notNeeded?"مبيتخصمش ضمان أعمال":s.wg.amountKnown?`${fmt(s.wg.amount)}${s.wg.estimated?" · 5% محسوبة":""}${s.wg.collected&&!s.wg.done?` · حُصّل ${fmt(s.wg.collected)}`:""}`:"القيمة لم تُسجل"}</div>${s.wg.paidDate&&s.wg.done?`<div class="sub2">صُرف <span class="dte">${dmy(s.wg.paidDate)}</span></div>`:""}</td>
       <td>${coToneChip(s.fi.tone, s.fi.status)}<div class="sub2">${s.fi.kind==="lg"?`خطاب ضمان${s.fi.lgNo?` ${esc(s.fi.lgNo)}`:""}${s.fi.lgExpiry?` · ينتهي <span class="dte">${dmy(s.fi.lgExpiry)}</span>`:""}`:"نقدي"}${s.fi.estimated?" · 5% تقديري":""}</div><div class="sub2">${s.due?`مرور السنة <span class="dte">${dmy(s.due)}</span>`:""}${s.avail&&s.avail!==s.due?` · متاح <span class="dte">${dmy(s.avail)}</span>`:""}</div><div class="sub2">${s.fi.amountKnown?`${fmt(s.fi.amount)}${s.fi.collected&&!s.fi.done?` · حُصّل ${fmt(s.fi.collected)}`:""}`:"القيمة لم تُسجل"}</div></td>
       <td class="n">${s.closed?`<span class="cos ok">مغلق</span>`:coRemTxt(s)}</td></tr>`; }).join("")}</tbody><tfoot><tr><td colspan="4">الإجمالي · ${rows.length} مشروع</td><td class="n"><b class="num">${fmt(rows.reduce((a,s)=>a+s.remaining,0))}</b></td></tr></tfoot>`
     : `<tbody><tr><td><div class="empty">${ico("check")}<div>${all.length?"لا توجد مشروعات بالفلاتر الحالية.":"لا يوجد مشروع اتصرف مستخلصه الختامي بعد."}</div></div></td></tr></tbody>`;
@@ -6594,7 +6596,7 @@ function coDialog(pid){
         <div class="f fi-lg"><label for="co_fiLgBank">البنك</label><input id="co_fiLgBank" value="${esc(d.fiLgBank||"")}"></div>
         <div class="f fi-lg"><label for="co_fiLgExpiry">تاريخ انتهاء الخطاب</label><input id="co_fiLgExpiry" type="date" value="${esc(d.fiLgExpiry||"")}"></div>
         <div class="f fi-lg"><label for="co_fiLgReturned">تاريخ استرداد الخطاب</label><input id="co_fiLgReturned" type="date" value="${esc(d.fiLgReturned||"")}"></div>
-        </div><p class="hint" id="coFi5"></p>`:""}
+        </div><p class="hint" id="coFi5"></p>`:""}${pre==="wg"?`<p class="hint" id="coWg5"></p>`:""}
       <div class="fields">
         <div class="f fi-cash-${pre}"><label for="co_${pre}Inv">مستخلص ${title}</label><select id="co_${pre}Inv">${optInv(vs.filter(v=>v.type===type), s.inv?.id||"", vs.some(v=>v.type===type)?"لم يُسجل بعد":`لا يوجد مستخلص «${type}» على المشروع`)}</select></div>
         ${fld(`co_${pre}Amt`, pre==="fi"?"قيمة التأمين النهائي":"القيمة المستحقة", has(d[pre+"Amount"])?d[pre+"Amount"]:"", "number", `placeholder="${s.inv?fmt(calc(s.inv).net):"اكتب القيمة"}"`)}
@@ -6671,6 +6673,9 @@ function coDialog(pid){
           if(pre==="fi" && x.kind==="lg"){ form.querySelector("#co_fiTot").innerHTML = `<span>قيمة خطاب الضمان <b class="num">${fmt(x.amount)}</b></span>${x.lgExpiry?`<span>ينتهي <b class="dte">${dmy(x.lgExpiry)}</b></span>`:""}${coToneChip(x.tone,x.status)}`; continue; }
           form.querySelector(`#co_${pre}Tot`).innerHTML = `<span>المستحق <b class="num">${fmt(x.amount)}</b></span><span>المحصل <b class="num">${fmt(x.collected)}</b></span><span>المتبقي <b class="num">${fmt(x.remaining)}</b></span>${coToneChip(x.tone,x.status)}`; }
         form.querySelector("#coFiDates").innerHTML = `<div><span>بداية السنة (التسليم الابتدائي)</span>${s.handover?`<span class="dte">${dmy(s.handover)}</span>`:"بيانات ناقصة"}</div><div><span>موعد مرور السنة</span>${s.due?`<span class="dte">${dmy(s.due)}</span>`:"—"}</div><div><span>تاريخ صرف ضمان الأعمال</span>${s.wg.done?(s.wg.paidDate?`<span class="dte">${dmy(s.wg.paidDate)}</span>`:"اتصرف (التاريخ غير مسجل)"):"لم يُصرف بعد"}</div><div><span>تاريخ إتاحة المطالبة</span>${s.avail?`<b class="dte">${dmy(s.avail)}</b>`:"بعد صرف ضمان الأعمال"}</div>`;
+        { const wb = num(s.wg.base), wv = Math.round(wb*5)/100, wEl = form.querySelector("#coWg5");
+          form.querySelector("#co_wgAmt").placeholder = wb>0 ? fmt(wv) : "اكتب القيمة";
+          if(wEl) wEl.innerHTML = s.wg.notNeeded ? "المستخلص الختامي «أول وختامي» — مبيتخصمش منه ضمان أعمال" : wb>0 ? `مجموع الـ5% المخصومة من المستخلصات الجارية: 5% من إجمالي آخر جاري قبل الختامي (${fmt(wb)}) = <b class="num">${fmt(wv)}</b>${has(nval("co_wgAmt"))?"":" — دي القيمة المحسوبة لحد ما تكتب القيمة الفعلية"}` : ""; }
         { const lgOn = val("co_fiKind")==="lg", cv = contractVal(p);
           form.querySelectorAll(".fi-lg").forEach(el=>el.hidden=!lgOn); form.querySelectorAll(".fi-cash-fi").forEach(el=>el.hidden=lgOn);
           form.querySelector('label[for="co_fiAmt"]').textContent = lgOn ? "قيمة خطاب الضمان" : "قيمة التأمين النهائي";
@@ -7967,7 +7972,7 @@ document.addEventListener("click", async e=>{ const b=e.target.closest("[data-pj
 /* ===== حسابي + الاختصارات + الجديد في البرنامج ===== */
 const APP_VER = "2026.12.21";
 const CHANGELOG=[
-  ["2026.12.21","ضمان الأعمال في «أول وختامي»",["في «متابعة ما بعد الختامي»: لو المستخلص الختامي «أول وختامي» أو «أولى وأخيرة»، ضمان الأعمال بيظهر «مش مطلوب» تلقائي ومش بيطلع تنبيه رده — إلا لو اتسجل رد ضمان أو مبلغ يدوي."]],
+  ["2026.12.21","ضمان الأعمال في «أول وختامي» وحسابه",["ضمان الأعمال لما قيمته متتكتبش بيتحسب لوحده = مجموع الـ5% اللي اتخصمت من المستخلصات الجارية (5% من إجمالي آخر جاري قبل الختامي)، والتأمين النهائي 5% من قيمة العقد زي ما هو.","في «متابعة ما بعد الختامي»: لو المستخلص الختامي «أول وختامي» أو «أولى وأخيرة»، ضمان الأعمال بيظهر «مش مطلوب» تلقائي ومش بيطلع تنبيه رده — إلا لو اتسجل رد ضمان أو مبلغ يدوي."]],
   ["2026.12.20","نسبة الخامات من صافي المستخلص",["في «تحليل الخامات»: نسبة الخامات بقت من صافي المستخلص (قيمة الفترة) قبل الضريبة بدل الإجمالي التراكمي — في الجدول والكارت وشيت الإكسيل."]],
   ["2026.12.19","استخدام أسهل وأخطاء أقل",["مستخلص جديد: رقمه بيتكتب لوحده (جاري N+1)، والشركة بتتاخد من المستخلص اللي قبله، وزرار «انقلها هنا» بينقل الخامات المخصومة منه.","لو المستخلص متسجل قبل كده على نفس العقد البرنامج بيقولك وبيفتحلك الموجود — ونفس الكلام لرقم عقد مسجل لمشروع تاني، ولملف تأمينات موجود على المستخلص.","تنبيه قبل الحفظ لو الرقم شكله غلط: التراكمي أقل من اللي قبله أو زيه، أو أكبر بكتير (أصفار زيادة)، أو أكبر من قيمة العقد بأكتر من 25%.","خانات المبالغ: اكتب «1.5م» تبقى 1,500,000 و«250ك» تبقى 250,000.","دوس على مكان المستخلص في الكشف أو الكارت ← تسجيل حركة / نقل لمكان على طول.","زرار «متابعة» في كل ملف تأمينات (وفي الكليك يمين): تكتب اللي حصل وتغيّر الحالة والموعد من غير ما تفتح الملف.","البحث السريع (Ctrl K) بيعرض آخر حاجات فتحتها.","«حفظ كمفضلة» للفلاتر بقى في المستخلصات والمشاريع والتأمينات والقوة العاملة وما بعد الختامي وسجل الصرف.","Ctrl+S بيحفظ أي نافذة مفتوحة."]],
   ["2026.12.08","تحليل الخامات: فلتر الشركة والسنة والخرسانة الجاهزة تشغيل",["خانة «جاهزة» اتشالت من البنود: الخرسانة الجاهزة بتتعرف من البند نفسه (نوعه فيه معدل خرسانة جاهزة أو وصفه فيه «خرسانة جاهزة»)، وكلها م³ بسعر تشغيل واحد من غير فئات محتوى.","نسبة الخامات من المستخلص قبل الضريبة لكل مستخلص ومشروع وللكل — والضريبة من خانة «نسبة الضريبة %» الجديدة في بيانات المشروع (لازم تتكتب، ولو مفيش اكتب 0).","Excel تحليل الخامات اتعمل من جديد بتنسيق كامل: تختار المشاريع اللي عايزها، وفيه الخامات المجمعة، وملخص لكل مستخلص بنسبة الخامات، وتفصيل البنود، وجدول المعدلات.","أزرار الشركة (الدمام / الرباط / كل الشركات) والسنة (بتاريخ المستخلص) فوق صفحة «تحليل الخامات» — الأرقام والجدول والإكسيل بيتفلتروا على الشركة، والاختيار بيتفتكر.","الخرسانة الجاهزة بقت «تشغيل» بس: الأسمنت والحديد بيتحسبوا في البند نفسه، والرمل والسن ما بيتحسبوش لأنهم من المحطة، وم³ الخرسانة بتظهر لوحدها كتشغيل."]],
