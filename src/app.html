@@ -3510,8 +3510,13 @@ const DED_SCAL = [["wg","تأمين دفعة أعمال (ضمان) من المس
 const dedR = () => { const c=state.cfg.ded||{}; return {...DED_DEF, ...c, sys:{...DED_DEF.sys, ...(c.sys||{})}, vat:{...DED_DEF.vat, ...(c.vat||{})}}; };
 const DED_LINES = [["dam","دمغة عادية"],["damx","دمغة إضافية"],["muh","دمغة مهن هندسية"],["tat","دمغة مهن تطبيقية"],["fun","دمغة مصممي الفنون"],["dbuild","دمغة تشييد وبناء"],["tak","صندوق التكافل"],["dcon","دمغة عقد"],
   ["wg","تأمين 5% دفعة أعمال"],["fi","تأمين نهائي"],["raise","تعلية التأمينات"],["vat","ضريبة القيمة المضافة"],["arb","أرباح تجارية"],["ish","مبالغ س. إشراف"],["unc","استقطاع غير مبوّب"],["cpo","أوامر دفع تجاري"],["oth","إيرادات أخرى"]];
-const ceil05 = x => Math.ceil(Math.round(x/0.05*1e6)/1e6)*0.05;
-const r1 = x => Math.round(x*10)/10;
+/* تقريب بنفس طريقة Excel: نثبّت الرقم على 15 رقم معنوي قبل ROUND / CEILING / FLOOR علشان كسور JavaScript */
+const x15 = x => +(+x).toPrecision(15);
+const xRound = (x,d) => { const f=10**d, v=x15(Math.abs(x)*f); return Math.sign(x)*Math.round(v)/f; };
+const xCeil = (x,m) => x15(Math.ceil(x15(x/m))*m);
+const xFloor = (x,m) => x15(Math.floor(x15(x/m))*m);
+const ceil05 = x => xCeil(x,0.05);
+const r1 = x => xRound(x,1);
 /* إعدادات العقد: نظام الجهة لو مش متحدد = الرباط ← «عمرو كمال / الرباط»، غير كده «الدمام» (عقود عمرو كمال في المشروعات الكبرى ماشية على نظام الدمام)، والضريبة من «نسبة الضريبة %» */
 function dedProj(p){
   const sys = DED_SYS_L.includes(p?.dedSys) ? p.dedSys : /رباط/.test(p?.company||"") ? "عمرو كمال / الرباط" : "الدمام";
@@ -3524,6 +3529,8 @@ function dedCompute(o){
   const R=dedR(), T=DED_TYP[o.typ]||DED_TYP.j, S=R.sys[o.sys]||R.sys["الدمام"], V=R.vat[o.vat];
   if(!V || !(num(o.net)>0)) return null;
   const net=num(o.net), mat=num(o.mat), def=num(o.deferred), part=o.part||"full", p2=part==="p2", on=p2?0:1;
+  if(net-mat<=0) return {err:"الخامات أكبر من أو تساوي قيمة المستخلص — الحسبة مش هتطلع."};
+  if(def<0 || def>=net-mat) return {err:"«فرق مصرح بصرفه» لازم يكون أقل من المستحق بعد الخامات."};
   const G = p2 ? def : net-mat-def;
   const X = (net - S.wgBase*R.wg*(net-mat-def)) / (1+V.inc);
   const L = {};
@@ -3534,11 +3541,12 @@ function dedCompute(o){
   L.vat = on*r1(V.ded*X); L.arb = on*(o.adv==="لا" ? ceil05(R.arb*X) : 0);
   L.ish = part==="p1" ? ceil05(R.splitSup*G) : p2 ? ceil05(R.sup*(G - R.wg*(net-mat-def))) : ceil05(R.sup*S.sup*G);
   L.unc = part==="p1" ? R.splitUnc*G : p2 ? ceil05((S.unc-R.wg)/(1-R.wg)*(G - R.wg*(net-mat-def))) : S.unc*G;
-  Object.keys(L).forEach(k=>L[k]=Math.round(L[k]*100)/100);
-  const total = Object.values(L).reduce((a,b)=>a+b,0);
+  /* زي الشيت: البنود ما بتتقرّبش للقرش قبل الجمع (التقريب بس في البنود اللي الشيت بيقرّبها) */
+  const total = x15(Object.values(L).reduce((a,b)=>a+b,0));
   const rnd = S.rnd || T.rnd;
-  const bank = Math.floor((G-total)/rnd)*rnd;
-  return {L, G, X, total, bank, rnd, pct: G ? bank/G : 0};
+  const bank = xFloor(G-total, rnd);
+  const neg = Object.entries(L).filter(([,n])=>n<0).map(([k])=>k);
+  return {L, G, X, total, bank, rnd, pct: G ? bank/G : 0, neg};
 }
 /* حساب المستخلص من بياناته وإعدادات عقده — null لو ناقص حاجة */
 function dedForInv(v, over){
@@ -3549,7 +3557,7 @@ function dedForInv(v, over){
   const raise = v.insStatus==="تعلية" ? (has(v.insRaise)&&num(v.insRaise)>0 ? num(v.insRaise) : r1(dedR().raise*k.net)) : 0;
   const typ = c.typ || dedTypeOf(v);
   const o = {net:k.net, mat:k.mat, typ, sys:c.sys, vat:c.vat, adv:c.adv, raise, cv:num(p?.total)||contractVal(p), stamp:c.stamp, deferred:num(c.deferred), part:num(c.deferred)>0?"p1":"full"};
-  const r = dedCompute(o); if(!r) return {miss:"البيانات"};
+  const r = dedCompute(o); if(!r) return {miss:"البيانات"}; if(r.err) return r;
   const r2_ = num(c.deferred)>0 ? dedCompute({...o, part:"p2"}) : null;
   return {...r, o, cfg:c, typ, rest:r2_};
 }
@@ -4681,8 +4689,16 @@ function rebase(list, id, orig, data){
   const lat=list.find(x=>x.id===id); if(!lat || !orig || lat===orig) return data;
   const S=JSON.stringify, o=stripId(orig), L=stripId(lat), out={...L};
   for(const k of Object.keys(data)){ if(S(data[k])!==S(o[k])) out[k]=data[k]; }
+  /* خانة اتشالت من النسخة اللي بنحفظها (ومحدش غيّرها بعدنا) تتشال من الناتج كمان */
+  for(const k of Object.keys(o)){ if(!(k in data) && S(L[k])===S(o[k])) delete out[k]; }
+  /* القوايم: دمج ثلاثي — اللي إحنا شلناه يتشال، واللي ضفناه يتضاف، واللي الزميل ضافه يفضل (تعديل دفعة = شيل القديمة + إضافة الجديدة) */
   for(const k of ["log","stageLog","dateLog","requests","milestones","wgPayments","fiPayments"]){
-    if(Array.isArray(data[k]) && Array.isArray(L[k]) && S(data[k])!==S(o[k]) && S(L[k])!==S(o[k])){ const seen=new Set(); out[k]=[...L[k],...data[k]].filter(x=>{ const t=S(x); if(seen.has(t)) return false; seen.add(t); return true; }); } }
+    if(Array.isArray(data[k]) && Array.isArray(L[k]) && S(data[k])!==S(o[k]) && S(L[k])!==S(o[k])){
+      const cnt=a=>{ const m=new Map(); (a||[]).forEach(x=>{ const t=S(x); m.set(t,(m.get(t)||0)+1); }); return m; };
+      const O=cnt(o[k]), Dm=cnt(data[k]), rm=new Map(), add=[];
+      O.forEach((n,t)=>{ const d=n-(Dm.get(t)||0); if(d>0) rm.set(t,d); });
+      const seenD=new Map(); data[k].forEach(x=>{ const t=S(x); const u=(seenD.get(t)||0)+1; seenD.set(t,u); if(u>(O.get(t)||0)) add.push(x); });
+      out[k]=[...L[k].filter(x=>{ const t=S(x), r=rm.get(t)||0; if(r>0){ rm.set(t,r-1); return false; } return true; }), ...add]; } }
   return out;
 }
 /* لما شهادة القوة العاملة أو التأمينات تطلع: الحالة تتحدث لوحدها، والوضع الحالي «تم الانتهاء»، والقديم يتحفظ عشان «رجوع للجارية» */
@@ -4718,12 +4734,22 @@ async function save(ref, data){
   /* ملفات التأمينات: تاريخ دخول الحالة الحالية (عشان «بقاله كام يوم في الحالة دي») */
   if(ref.collection==="insurance" && data && (data.status||"")!==(prev0?.status||"")) data = {...data, statusDate:today(), statusFrom:prev0?.status||""};
   const cap=undoCap; undoAdd(cap, ref);
-  try { await ref.set(data); try{ await syncLinked(ref.collection, ref.id, data, prev0); }catch{} return true; }
+  try { await ref.set(data); try{ await syncLinked(ref.collection, ref.id, data, prev0); }catch{} if(ref.collection==="invoices") try{ await refreshAutoBank(data?.projectId, ref.id); }catch{} return true; }
   catch(e){ if(cap) cap.fail=true;
     if(e?.code==="invalid_argument"){ state.canWrite=false; render(); toast("لا تملك صلاحية التعديل على هذه البيانات."); }
     else if(e?.code==="quota_exceeded") toast("امتلأت مساحة التخزين.");
     else toast("تعذر الحفظ. تحقق من الاتصال وأعد المحاولة.");
     return false;
+  }
+}
+/* «المتوقع للبنك» المحسوب لوحده (bankAuto) في باقي مستخلصات العقد اللي لسه ما اتصرفتش: يتحدّث لو المستخلص السابق أو الخامات اتغيرت */
+async function refreshAutoBank(pid, exceptId){
+  if(!pid || !state.canWrite) return;
+  for(const x of state.invoices.filter(y=>y.projectId===pid && y.id!==exceptId && y.bankAuto && y.paid!=="نعم" && isWork(y.type))){
+    const r=dedForInv(x); if(!r || r.miss || r.err || r.neg?.length || String(r.bank)===String(x.bankExpected)) continue;
+    const old=x.bankExpected;
+    await db.collection("invoices").doc(x.id).set({...stripId(x), bankExpected:r.bank, updatedAt:new Date().toISOString(), updatedBy:myId||""});
+    logAct(`حدّث «المتوقع للبنك» المحسوب لـ ${certLabel(x)} · ${pName(proj(pid),true)} بعد تعديل على العقد — ${fmt(old)} ← ${fmt(r.bank)}`, x.id, pid);
   }
 }
 function confirmBtn(btn, label, onYes){
@@ -4749,6 +4775,7 @@ function invDialog(v, projectId){
   const d = v ? clone(v) : {order:nextOrder(state.invoices), projectId:projectId||"", certNo:"", type:"مستخلص أعمال", gross:"", date:today(), paid:"لا", paidDate:"", bankExpected:"",
     insStatus:"لا", insPaid:"", mpStatus:"", mpEstimate:"", showSat:true, showMp:false, notes:"", stage:"", stageDate:"", stageLog:[], materials:[], company:""};
   d._draft = true; d.id = v?.id || "__new";
+  const st = {bankAuto: !!v?.bankAuto, amtWarn: null}; /* حالة النافذة دي بس — مش على الـ form المشترك (التصغير وفتح نافذة تانية) */
   // تاريخ محفوظ بشكل غلط (زي «-» من الاستيراد) يتعامل كأنه فاضي، عشان الحفظ ميطلبش سبب تعديل على خانة فاضية
   const vDate0 = /^\d{4}-\d{2}-\d{2}/.test(v?.date||"") ? v.date : "";
   // ملف التأمينات المربوط بالمستخلص (أصلي أو رد تعلية) — بيتعدّل من تاب «التأمينات»
@@ -4893,7 +4920,7 @@ function invDialog(v, projectId){
         const fd={...stripId(insF), status:val("vfStatus"), amountDue:nval("vfDue"), payReady:form.querySelector("#vfReady").checked, owner:val("vfOwner").trim(), nextDate:val("vfNext"), statusText:val("vfText").trim(), required:val("vfReq").trim()};
         if(diffList(insF0,fd,INS_SPEC).length || newLogs(insF0.log,fd.log).length) fData={...fd, updatedAt:new Date().toISOString(), updatedBy:myId||""}; }
       if(!data.certNo && isWork(data.type)){ toast("اكتب رقم المستخلص"); form._showTab?.("data"); form.querySelector("#vCert").focus(); return; }
-      { const {dupInv:dup, warnTxt:wt} = form._amtWarnState?.() || {}; const changed = !v || qNorm(v.certNo||"")!==qNorm(data.certNo) || v.projectId!==p.id || (v.type||"مستخلص أعمال")!==data.type;
+      { const {dupInv:dup, warnTxt:wt} = st.amtWarn?.() || {}; const changed = !v || qNorm(v.certNo||"")!==qNorm(data.certNo) || v.projectId!==p.id || (v.type||"مستخلص أعمال")!==data.type;
         if(dup && changed && isWork(data.type)){ toast(`${certLabel(dup)} متسجل قبل كده على العقد ده`,{err:true, act:{label:"افتح الموجود", fn:()=>invDialog(dup)}}); form._showTab?.("data"); form.querySelector("#vCert").focus(); return; }
         const gChanged = !v || String(num(v.gross))!==String(num(data.gross)) || changed;
         if(wt?.length && gChanged && !confirm(`اتأكد من الأرقام قبل الحفظ:\n• ${wt.join("\n• ")}\n\nتحفظ برضه؟`)){ form._showTab?.("data"); form.querySelector("#vGross").focus(); return; } }
@@ -4908,10 +4935,11 @@ function invDialog(v, projectId){
         const pc=dedProj(p), dc={};
         if(val("dSys")!==pc.sys) dc.sys=val("dSys"); if(val("dVat") && val("dVat")!==pc.vat) dc.vat=val("dVat"); if(val("dAdv")!==pc.adv) dc.adv=val("dAdv");
         const t0={...data, id:d.id, _draft:true}; if(val("dTyp")!==dedTypeOf(t0)) dc.typ=val("dTyp"); if(cNum(val("dDef"))>0) dc.deferred=cNum(val("dDef"));
-        if(Object.keys(dc).length) data.dedCalc=dc; else delete data.dedCalc;
+        if(Object.keys(dc).length) data.dedCalc=dc; else if(d.dedCalc) data.dedCalc=null; else delete data.dedCalc;
         const r=dedForInv({...data, id:d.id, _draft:true});
-        if(r && !r.miss && (data.paid!=="نعم" || !v) && (!has(data.bankExpected) || data.bankExpected==="" || form._bankAuto)){ if(String(data.bankExpected)!==String(r.bank)) toast(`المتوقع للبنك اتحسب لوحده: ${fmt(r.bank)}`); data.bankExpected=r.bank; data.bankAuto=true; }
-        else if(!form._bankAuto) data.bankAuto=false; }
+        const ok = r && !r.miss && !r.err && !r.neg?.length;
+        if(ok && (data.paid!=="نعم" || !v) && (!has(data.bankExpected) || data.bankExpected==="" || st.bankAuto)){ if(String(data.bankExpected)!==String(r.bank)) toast(`المتوقع للبنك اتحسب لوحده: ${fmt(r.bank)}`); data.bankExpected=r.bank; data.bankAuto=true; }
+        else data.bankAuto = !!(st.bankAuto && ok && String(data.bankExpected)===String(r.bank)); }
       const dup = state.invoices.find(x=>x.id!==v?.id && x.projectId===p.id && (x.certNo||"").trim()===data.certNo && (x.type||"مستخلص أعمال")===data.type);
       if(dup){ toast(`المستخلص «${certLabel(data)}» مسجل من قبل على نفس العقد`); return; }
       data.updatedBy = myId||"";
@@ -4976,7 +5004,7 @@ function invDialog(v, projectId){
       form.querySelector("#vCompany").addEventListener("change",()=>{ coTouched=true; });
       form.querySelector("#vWarn").addEventListener("click",e=>{ const b=e.target.closest("[data-dupinv]"); if(b){ const x=state.invoices.find(y=>y.id===b.dataset.dupinv); if(x) invDialog(x); } });
       form.querySelector("#vMatPrev").addEventListener("click",e=>{ if(!e.target.closest("#vMatCopy")||!prevSrc) return; d.materials=prevSrc.materials.filter(m=>m.name).map(m=>({name:m.name, qty:m.qty??"", price:m.price??""})); form.querySelector("#matBox").innerHTML=matHtml(); matTotal(); refresh(); toast(`اتنقلت خامات ${certLabel(prevSrc)} — راجع الكميات`); });
-      form._amtWarnState = () => ({dupInv, warnTxt});
+      st.amtWarn = () => ({dupInv, warnTxt});
       ["vContract","vCert","vType","vGross","vStageDate","vPaid"].forEach(id=>form.querySelector("#"+id).addEventListener("input",refresh));
       if(v && vDate0 && isFinalInv(v)){ const sh=()=>{ form.querySelector("#vDateRsnF").hidden = val("vDate")===vDate0; }; form.querySelector("#vDate").addEventListener("input",sh); form.querySelector("#vDate").addEventListener("change",sh); }
       form.querySelector("#vStage").addEventListener("change", e => { if(e.target.value!==origStage) form.querySelector("#vStageDate").value = today(); refresh(); });
@@ -5014,19 +5042,20 @@ function invDialog(v, projectId){
         const over={sys:val("dSys"), vat:val("dVat"), adv:val("dAdv"), typ:val("dTyp"), deferred:cNum(val("dDef"))||0};
         const r=dedForInv(t, over);
         form.querySelector("#dedSrc").innerHTML = !p ? "اختار العقد الأول." : `الإعدادات جاية من بيانات العقد${pc.sysAuto||!pc.vat||pc.advAuto?` <span class="faint">(${[pc.sysAuto?"النظام من الشركة":"", !pc.vat?"الضريبة مش متحددة في العقد":"", pc.advAuto?"الدفعات المقدمة افتراضي «نعم»":""].filter(Boolean).join(" · ")})</span>`:""}. لو غيّرتها هنا بتتحفظ على المستخلص ده بس — ولكل العقد عدّلها من بيانات المشروع. النسب نفسها في «القوائم والإعدادات».`;
-        if(!r || r.miss){ out.innerHTML=`<p class="hint">${r?.miss?`ناقص ${esc(r.miss)} علشان الحسبة تطلع.`:""}</p>`; form._ded=null; return; }
-        form._ded=r;
+        if(!r || r.miss || r.err){ out.innerHTML=`<p class="hint">${r?.err?esc(r.err):r?.miss?`ناقص ${esc(r.miss)} علشان الحسبة تطلع.`:""}</p>`; return; }
         const act = (v?.ded||[]).filter(x=>x && x.L);
         const A = {}; let aAmt=0, aBank=0; act.forEach(x=>{ aAmt+=num(x.amount); aBank+=num(x.L.bank); Object.entries(x.L).forEach(([k2,n])=>{ if(k2!=="bank") A[k2]=(A[k2]||0)+num(n); }); });
         if(act.length){ const s0=Object.values(A).reduce((x,y)=>x+y,0); A.unc=Math.round((aAmt-s0-aBank)*100)/100; }
+        const expBank = act.length>1 && r.rest ? r.bank + r.rest.bank : r.bank, expLab = act.length>1 && r.rest ? " (الجزئين)" : "";
         const rows = DED_LINES.filter(([k2])=>num(r.L[k2])||num(A[k2]));
         const cell = (n)=>n==null?"—":`<span class="num">${fmt(n)}</span>`;
-        out.innerHTML = `<div class="calcs ded-k"><div><span>المستحق في الصرف ده</span><b class="num">${fmt(r.G)}</b></div><div><span>إجمالي الاستقطاعات</span><b class="num">${fmt(r.total)}</b><small>${pctTxt(r.G?r.total/r.G:0)} من المستحق</small></div><div class="hl"><span>الصافي المحوّل للبنك</span><b class="num">${fmt(r.bank)}</b><small>مقرّب لأقل ${fmt(r.rnd)}</small></div>${r.rest?`<div><span>لما يتصرف الفرق المؤجل</span><b class="num">${fmt(r.rest.bank)}</b></div>`:""}${act.length?`<div><span>الفعلي في كشف الاستقطاعات</span><b class="num">${fmt(aBank)}</b><small>الفرق ${fmt(r.bank-aBank)}</small></div>`:""}</div>
+        out.innerHTML = `<div class="calcs ded-k"><div><span>المستحق في الصرف ده</span><b class="num">${fmt(r.G)}</b></div><div><span>إجمالي الاستقطاعات</span><b class="num">${fmt(r.total)}</b><small>${pctTxt(r.G?r.total/r.G:0)} من المستحق</small></div><div class="hl"><span>الصافي المحوّل للبنك</span><b class="num">${fmt(r.bank)}</b><small>مقرّب لأقل ${fmt(r.rnd)}</small></div>${r.rest?`<div><span>لما يتصرف الفرق المؤجل</span><b class="num">${fmt(r.rest.bank)}</b></div>`:""}${act.length?`<div><span>الفعلي في كشف الاستقطاعات</span><b class="num">${fmt(aBank)}</b><small>الفرق عن المحسوب${expLab} ${fmt(expBank-aBank)}</small></div>`:""}</div>
           <div class="tscroll"><table class="dt ded-t"><thead><tr><th>البند</th><th class="n">المحسوب</th>${act.length?`<th class="n">الفعلي من الكشف</th>`:""}</tr></thead><tbody>${rows.map(([k2,l])=>`<tr><td>${l}</td><td class="n">${cell(r.L[k2]||0)}</td>${act.length?`<td class="n">${cell(A[k2]??0)}</td>`:""}</tr>`).join("")}
           <tr class="ded-tot"><td>الصافي للبنك</td><td class="n"><b class="num">${fmt(r.bank)}</b></td>${act.length?`<td class="n"><b class="num">${fmt(aBank)}</b></td>`:""}</tr></tbody></table></div>
+          ${r.neg?.length||r.rest?.neg?.length?`<div class="warnline">${ico("warn")} فيه بنود طالعة بالسالب (${[...(r.neg||[]),...(r.rest?.neg||[])].map(k=>esc(DED_LINES.find(x=>x[0]===k)?.[1]||k)).join("، ")}) — راجع «فرق مصرح بصرفه» على المستند. المتوقع للبنك مش هيتكتب لوحده.</div>`:""}
           ${act.length?`<p class="hint">الفعلي من كشف الاستقطاعات: ${act.map(x=>`صفحة ${esc(x.page)}${x.pay?` · صرف <span class="dte">${dmy(x.pay)}</span>`:""}`).join("، ")}. «استقطاع غير مبوّب» في الفعلي = المبلغ − البنود المكتوبة − التحويل.</p>`:""}
           ${state.canWrite?`<div class="vf-f"><button type="button" class="btn sm" id="dedUse">${ico("check")}استخدمه كالمتوقع للبنك</button></div>`:""}`;
-        out.querySelector("#dedUse")?.addEventListener("click",()=>{ const e=form.querySelector("#vBank"); const f=e.closest(".f"); if(f?._lkUnlock) f._lkUnlock(); e.value=String(r.bank); e.dispatchEvent(new Event("input",{bubbles:true})); form._bankAuto=true; toast(`اتكتب ${fmt(r.bank)} في «المتوقع تحويله للبنك»`); });
+        out.querySelector("#dedUse")?.addEventListener("click",()=>{ const e=form.querySelector("#vBank"); const f=e.closest(".f"); if(f?._lkUnlock) f._lkUnlock(); e.value=String(r.bank); e.dispatchEvent(new Event("input",{bubbles:true})); st.bankAuto=true; toast(`اتكتب ${fmt(r.bank)} في «المتوقع تحويله للبنك»`); });
       };
       { const p=proj(d.projectId), pc=dedProj(p), c={...pc, ...(d.dedCalc||{})};
         form.querySelector("#dSys").value=c.sys; form.querySelector("#dVat").value=c.vat||""; form.querySelector("#dAdv").value=c.adv; form.querySelector("#dTyp").value=d.dedCalc?.typ || dedTypeOf({...d, _draft:true});
@@ -5036,10 +5065,10 @@ function invDialog(v, projectId){
         ["vContract","vCert","vType","vGross","vIns","vRaise"].forEach(id=>{ const el=form.querySelector("#"+id); const fn=()=>{ if(id==="vContract"){ const q=dedProj(projByNo(val("vContract"))); if(!d.dedCalc?.sys) form.querySelector("#dSys").value=q.sys; if(!d.dedCalc?.vat) form.querySelector("#dVat").value=q.vat||""; if(!d.dedCalc?.adv) form.querySelector("#dAdv").value=q.adv; }
           if(!typTouched && /^(vContract|vCert|vType)$/.test(id)) form.querySelector("#dTyp").value=dedTypeOf({...d, projectId:projByNo(val("vContract"))?.id||"", certNo:val("vCert").trim(), type:val("vType"), _draft:true}); dedLive(); };
           el?.addEventListener("input",fn); el?.addEventListener("change",fn); });
-        box0 = form.querySelector("#matBox"); box0.addEventListener("input",dedLive); box0.addEventListener("click",()=>setTimeout(dedLive));
+        box0 = form.querySelector("#matBox"); box0.addEventListener("input",()=>setTimeout(()=>{ dedLive(); stepsLive(); })); box0.addEventListener("click",()=>setTimeout(()=>{ dedLive(); stepsLive(); }));
+        ["vGross","vCert","vContract"].forEach(id=>form.querySelector("#"+id)?.addEventListener("input",()=>setTimeout(stepsLive)));
         form.querySelector("#vMatPrev").addEventListener("click",()=>setTimeout(dedLive));
-        form._bankAuto = !!d.bankAuto;
-        form.querySelector("#vBank").addEventListener("input",e=>{ if(e.isTrusted) form._bankAuto=false; });
+        form.querySelector("#vBank").addEventListener("input",e=>{ if(e.isTrusted) st.bankAuto=false; });
         dedLive(); }
       if(v) lockDialogSecs();
       const box = form.querySelector("#matBox");
