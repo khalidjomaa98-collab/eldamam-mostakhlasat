@@ -2214,6 +2214,11 @@ tr.ready{box-shadow:inset -3px 0 0 var(--ok)!important}
 .reqchip{font-size:.75rem;padding:3px 9px;border-radius:8px;border:1px solid var(--line);background:var(--sunk);direction:ltr}
 .vf-h{display:flex;align-items:center;gap:6px;font-size:.86rem;margin:16px 0 8px;color:var(--muted)}
 .vf-h svg.i{width:15px;height:15px}
+.ded-k{margin:10px 0}
+.ded-t td,.ded-t th{padding:8px 12px}
+.ded-t tbody tr{cursor:default}
+.ded-t tr.ded-tot td{background:var(--accent-soft);font-weight:700;border-bottom:0}
+.ded-cfg td{padding:6px 8px}.ded-cfg tbody tr{cursor:default}.ded-cfg .cell{width:100%;min-width:70px;height:40px}
 .vf-f{display:flex;justify-content:flex-start;margin-top:12px}
 
 /* صفحة التأمينات بنفس ترتيب القوة العاملة */
@@ -3494,6 +3499,60 @@ function calc(v){
   if (v.id && !v._draft) memo.set(v.id, res);
   return res;
 }
+/* ===== حاسبة صافي المستخلص المحوّل للبنك — منقولة من حاسبة المستخدم (Excel) ===== */
+const DED_SYS_L = ["الدمام","الدمام – بدون إشراف مبوّب","عمرو كمال / الرباط"];
+const DED_VAT_L = [["14","14%"],["5.04","5.04% (نظام الوعاء)"],["0","0% (معفي)"],["5","5% (عقود قبل 18/7/2025)"]];
+const DED_TYP = {j1:{lab:"جاري 1 (أول مستخلص)",first:1,wg:1,rnd:1000}, j:{lab:"جاري 2 فأكثر",first:0,wg:1,rnd:1000}, of:{lab:"أول وختامي",first:1,wg:0,rnd:1000}, f:{lab:"ختامي",first:0,wg:0,rnd:100}};
+const DED_DEF = {wg:0.05, fi:0.05, buildPct:0.0005, buildMax:5000, tak:5, stamp:27, damFix:159.2, damFrom:10000, damPct:0.006, damX:3, unionK:1.5, unionC:1, unionM:3, arb:0.01, sup:0.02, splitSup:0.02, splitUnc:0.06, raise:0.1,
+  sys:{"الدمام":{wgBase:1,sup:0.95,unc:0.0595,rnd:0}, "الدمام – بدون إشراف مبوّب":{wgBase:1,sup:0,unc:0.069,rnd:0}, "عمرو كمال / الرباط":{wgBase:0,sup:1,unc:0.01,rnd:1000}},
+  vat:{"14":{inc:0.14,ded:0.03}, "5.04":{inc:0.0504,ded:0.0504}, "0":{inc:0,ded:0}, "5":{inc:0.05,ded:0.05}}};
+const DED_SCAL = [["wg","تأمين دفعة أعمال (ضمان) من المستخلص"],["fi","تأمين نهائي من قيمة العقد"],["raise","تعلية التأمينات (لو مفيش مبلغ مكتوب)"],["sup","نسبة الإشراف"],["arb","أرباح تجارية (لغير المشترك)"],["stamp","دمغة العقد الافتراضية"],["tak","صندوق التكافل"],["buildPct","دمغة اتحاد المقاولين من العقد"],["buildMax","دمغة اتحاد المقاولين — الحد الأقصى"],["damFix","الدمغة العادية — الثابت"],["damPct","الدمغة العادية — نسبة ما فوق 10,000"],["splitSup","المجزأ: إشراف الجزء الأول"],["splitUnc","المجزأ: غير مبوّب الجزء الأول"]];
+const dedR = () => { const c=state.cfg.ded||{}; return {...DED_DEF, ...c, sys:{...DED_DEF.sys, ...(c.sys||{})}, vat:{...DED_DEF.vat, ...(c.vat||{})}}; };
+const DED_LINES = [["dam","دمغة عادية"],["damx","دمغة إضافية"],["muh","دمغة مهن هندسية"],["tat","دمغة مهن تطبيقية"],["fun","دمغة مصممي الفنون"],["dbuild","دمغة تشييد وبناء"],["tak","صندوق التكافل"],["dcon","دمغة عقد"],
+  ["wg","تأمين 5% دفعة أعمال"],["fi","تأمين نهائي"],["raise","تعلية التأمينات"],["vat","ضريبة القيمة المضافة"],["arb","أرباح تجارية"],["ish","مبالغ س. إشراف"],["unc","استقطاع غير مبوّب"],["cpo","أوامر دفع تجاري"],["oth","إيرادات أخرى"]];
+const ceil05 = x => Math.ceil(Math.round(x/0.05*1e6)/1e6)*0.05;
+const r1 = x => Math.round(x*10)/10;
+/* إعدادات العقد: نظام الجهة لو مش متحدد = الرباط ← «عمرو كمال / الرباط»، غير كده «الدمام» (عقود عمرو كمال في المشروعات الكبرى ماشية على نظام الدمام)، والضريبة من «نسبة الضريبة %» */
+function dedProj(p){
+  const sys = DED_SYS_L.includes(p?.dedSys) ? p.dedSys : /رباط/.test(p?.company||"") ? "عمرو كمال / الرباط" : "الدمام";
+  const vr = projVat(p); const vat = vr==null ? "" : (DED_VAT_L.find(([k])=>Math.abs(num(k)-vr)<0.001)?.[0] || "");
+  return {sys, sysAuto: !DED_SYS_L.includes(p?.dedSys), vat, adv: p?.advPay==="لا" ? "لا" : "نعم", advAuto: !p?.advPay, stamp: has(p?.stampFee)&&p.stampFee!=="" ? num(p.stampFee) : null};
+}
+const dedTypeOf = v => { if(isOneShotFinal(v)) return "of"; if(isFinalInv(v)) return "f"; return prevWork(v) ? "j" : "j1"; };
+/* o: {net, mat, typ, sys, vat, adv, raise(مبلغ), cv, stamp, deferred, part:"full"|"p1"|"p2"} */
+function dedCompute(o){
+  const R=dedR(), T=DED_TYP[o.typ]||DED_TYP.j, S=R.sys[o.sys]||R.sys["الدمام"], V=R.vat[o.vat];
+  if(!V || !(num(o.net)>0)) return null;
+  const net=num(o.net), mat=num(o.mat), def=num(o.deferred), part=o.part||"full", p2=part==="p2", on=p2?0:1;
+  const G = p2 ? def : net-mat-def;
+  const X = (net - S.wgBase*R.wg*(net-mat-def)) / (1+V.inc);
+  const L = {};
+  L.dam = on*ceil05(R.damFix + R.damPct*(X-R.damFrom)); L.damx = R.damX*L.dam;
+  L.muh = L.tat = L.fun = on*(R.unionK*Math.floor(X/1000)+R.unionC)*R.unionM;
+  L.dbuild = on*T.first*Math.min(R.buildMax, R.buildPct*num(o.cv)); L.tak = on*T.first*R.tak; L.dcon = on*T.first*(o.stamp==null?R.stamp:num(o.stamp));
+  L.wg = on*T.wg*r1(R.wg*net); L.fi = on*T.first*R.fi*num(o.cv); L.raise = on*r1(num(o.raise));
+  L.vat = on*r1(V.ded*X); L.arb = on*(o.adv==="لا" ? ceil05(R.arb*X) : 0);
+  L.ish = part==="p1" ? ceil05(R.splitSup*G) : p2 ? ceil05(R.sup*(G - R.wg*(net-mat-def))) : ceil05(R.sup*S.sup*G);
+  L.unc = part==="p1" ? R.splitUnc*G : p2 ? ceil05((S.unc-R.wg)/(1-R.wg)*(G - R.wg*(net-mat-def))) : S.unc*G;
+  Object.keys(L).forEach(k=>L[k]=Math.round(L[k]*100)/100);
+  const total = Object.values(L).reduce((a,b)=>a+b,0);
+  const rnd = S.rnd || T.rnd;
+  const bank = Math.floor((G-total)/rnd)*rnd;
+  return {L, G, X, total, bank, rnd, pct: G ? bank/G : 0};
+}
+/* حساب المستخلص من بياناته وإعدادات عقده — null لو ناقص حاجة */
+function dedForInv(v, over){
+  if(!v || !isWork(v.type)) return null;
+  const p = proj(v.projectId), k = calc(v), pc = dedProj(p), c = {...pc, ...(v.dedCalc||{}), ...(over||{})};
+  if(k.net==null || !(k.net>0)) return {miss:"قيمة المستخلص"};
+  if(!c.vat) return {miss:"نسبة الضريبة", cfg:c};
+  const raise = v.insStatus==="تعلية" ? (has(v.insRaise)&&num(v.insRaise)>0 ? num(v.insRaise) : r1(dedR().raise*k.net)) : 0;
+  const typ = c.typ || dedTypeOf(v);
+  const o = {net:k.net, mat:k.mat, typ, sys:c.sys, vat:c.vat, adv:c.adv, raise, cv:num(p?.total)||contractVal(p), stamp:c.stamp, deferred:num(c.deferred), part:num(c.deferred)>0?"p1":"full"};
+  const r = dedCompute(o); if(!r) return {miss:"البيانات"};
+  const r2_ = num(c.deferred)>0 ? dedCompute({...o, part:"p2"}) : null;
+  return {...r, o, cfg:c, typ, rest:r2_};
+}
 function mpRow(v){ return mpRowD(v, 0); }
 function mpRowD(v, depth){
   const k = calc(v), p = k.p || {};
@@ -3566,7 +3625,7 @@ function diffList(o, n, spec){
   return out;
 }
 const INV_SPEC=[["projectId","العقد","proj"],["certNo","رقم المستخلص"],["type","النوع"],["gross","القيمة الإجمالية","money"],["date","تاريخ المستخلص","date"],["stage","المكان"],["stageDate","تاريخ دخول المكان","date"],["mpStatus","القوة العاملة"],["mpEstimate","تقدير القوة العاملة","money"],["insStatus","التأمينات","ins"],["insPaid","مبلغ التأمينات المدفوع","money"],["insRaise","مبلغ التعلية","money"],["readyPay","التسوية","ready"],["readyPayDate","تاريخ التسوية","date"],["paid","الصرف","paid"],["paidDate","تاريخ الصرف","date"],["bankExpected","المتوقع للبنك","money"],["notes","ملاحظات الكشف"],["company","الشركة"],["showSat","في كشف المتابعة","bool"],["showMp","في كشف القوة العاملة","bool"],["mpPayReady","القوة العاملة جاهزة للدفع","bool"],["mpPaidDate","تاريخ سداد القوة العاملة","date"],["mpNote","ملاحظات القوة العاملة"]];
-const PROJ_SPEC=[["contractNo","رقم العقد"],["name","اسم المشروع"],["shortName","الاسم المختصر"],["location","الموقع"],["dept","جهة الإسناد"],["company","الشركة"],["unifiedCode","الكود الموحد"],["contractDate","تاريخ العقد","date"],["boqNo","رقم المقايسة"],["total","قيمة العقد","money"],["reduced","تم تخفيض العقد","bool"],["totalReduced","القيمة بعد التخفيض","money"],["reducedDate","تاريخ إخطار الخفض","date"],["insFileNo","رقم ملف التأمينات (CS)"],["insFileDate","تاريخ فتح ملف التأمينات","date"],["wageRatio","نسبة الأجور","pct"],["vatRate","نسبة الضريبة %"],["notes","ملاحظات"]];
+const PROJ_SPEC=[["contractNo","رقم العقد"],["name","اسم المشروع"],["shortName","الاسم المختصر"],["location","الموقع"],["dept","جهة الإسناد"],["company","الشركة"],["unifiedCode","الكود الموحد"],["contractDate","تاريخ العقد","date"],["boqNo","رقم المقايسة"],["total","قيمة العقد","money"],["reduced","تم تخفيض العقد","bool"],["totalReduced","القيمة بعد التخفيض","money"],["reducedDate","تاريخ إخطار الخفض","date"],["insFileNo","رقم ملف التأمينات (CS)"],["insFileDate","تاريخ فتح ملف التأمينات","date"],["wageRatio","نسبة الأجور","pct"],["vatRate","نسبة الضريبة %"],["dedSys","نظام حساب الاستقطاعات"],["advPay","مشترك بالدفعات المقدمة"],["stampFee","دمغة العقد"],["notes","ملاحظات"]];
 const INS_SPEC=[["fileNo","رقم الملف"],["status","الحالة"],["statusText","الوضع الحالي"],["amountDue","المطلوب دفعه","money"],["required","المطلوب"],["owner","المسؤول"],["nextDate","موعد المتابعة","date"],["payReady","جاهز فعليًا للدفع","bool"]];
 const newLogs = (o,n) => (n||[]).slice((o||[]).length).map(x=>`متابعة جديدة: ${DFMT.txt(x.text)}`);
 async function logAct(text, inv, projId){
@@ -4739,6 +4798,17 @@ function invDialog(v, projectId){
           ${fld("vBank","المتوقع تحويله للبنك",d.bankExpected,"number")}
         </div>
       </section>
+      <section class="sec ded-sec" data-tab="pay" data-nolock id="dedSec"><h3>${ico("money")}حاسبة الصافي للبنك <span class="r faint small" style="font-weight:500">بتتحسب لوحدها من بيانات المستخلص والعقد</span></h3>
+        <div class="fields">
+          ${sfld("dSys","نظام الجهة",DED_SYS_L,"")}
+          <div class="f"><label for="dVat">الضريبة</label><select id="dVat">${DED_VAT_L.map(([k,l])=>`<option value="${k}">${l}</option>`).join("")}<option value="">حدد</option></select></div>
+          ${sfld("dAdv","مشترك بالدفعات المقدمة؟",["نعم","لا"],"")}
+          <div class="f"><label for="dTyp">نوع المستخلص</label><select id="dTyp">${Object.entries(DED_TYP).map(([k,x])=>`<option value="${k}">${x.lab}</option>`).join("")}</select></div>
+          ${fld("dDef","فرق مصرح بصرفه (مؤجل)",d.dedCalc?.deferred||"","number",'placeholder="0 لو اتصرف كامل"')}
+        </div>
+        <p class="hint" id="dedSrc"></p>
+        <div id="dedOut"></div>
+      </section>
       <section class="sec" data-tab="place"><h3>${ico("route")}مكان المستخلص</h3>
         <div class="fields" id="stageFields">
           ${sfld("vStage","المكان الحالي",cfg.stages||[],d.stage,"غير محدد")}
@@ -4834,6 +4904,14 @@ function invDialog(v, projectId){
       if(data.insStatus==="نعم" && v?.insStatus!=="نعم") data.insDate = today(); else if(data.insStatus!=="نعم") data.insDate="";
       if(data.stage && data.stage!==origStage){ if(!data.stageDate) data.stageDate=today(); data.stageLog=[...(d.stageLog||[]), {stage:data.stage, date:data.stageDate, from:origStage, by:myId||"", at:new Date().toISOString()}]; }
       data.materials = (d.materials||[]).filter(m=>m.name||num(m.qty)).map(m=>({name:m.name||"",qty:num(m.qty),price:num(m.price)}));
+      if(isWork(data.type) && form.querySelector("#dSys")){ /* حاسبة الصافي: نحفظ بس اللي مختلف عن إعدادات العقد، والمتوقع للبنك يتملى لوحده لو فاضي */
+        const pc=dedProj(p), dc={};
+        if(val("dSys")!==pc.sys) dc.sys=val("dSys"); if(val("dVat") && val("dVat")!==pc.vat) dc.vat=val("dVat"); if(val("dAdv")!==pc.adv) dc.adv=val("dAdv");
+        const t0={...data, id:d.id, _draft:true}; if(val("dTyp")!==dedTypeOf(t0)) dc.typ=val("dTyp"); if(cNum(val("dDef"))>0) dc.deferred=cNum(val("dDef"));
+        if(Object.keys(dc).length) data.dedCalc=dc; else delete data.dedCalc;
+        const r=dedForInv({...data, id:d.id, _draft:true});
+        if(r && !r.miss && (data.paid!=="نعم" || !v) && (!has(data.bankExpected) || data.bankExpected==="" || form._bankAuto)){ if(String(data.bankExpected)!==String(r.bank)) toast(`المتوقع للبنك اتحسب لوحده: ${fmt(r.bank)}`); data.bankExpected=r.bank; data.bankAuto=true; }
+        else if(!form._bankAuto) data.bankAuto=false; }
       const dup = state.invoices.find(x=>x.id!==v?.id && x.projectId===p.id && (x.certNo||"").trim()===data.certNo && (x.type||"مستخلص أعمال")===data.type);
       if(dup){ toast(`المستخلص «${certLabel(data)}» مسجل من قبل على نفس العقد`); return; }
       data.updatedBy = myId||"";
@@ -4892,6 +4970,7 @@ function invDialog(v, projectId){
           warnTxt = amtWarns(p, k); w.push(...warnTxt.map(esc));
           const wb=form.querySelector("#vWarn"); wb.hidden=!w.length; wb.innerHTML=w.map(x=>`<div>${ico("warn")}<span>${x}</span></div>`).join(""); }
       };
+      let box0 = null;
       let lastPid = v ? v.projectId : "", certTouched = !!v, coTouched = !!v, prevSrc = null, dupInv = null, warnTxt = [];
       form.querySelector("#vCert").addEventListener("input",()=>{ certTouched=true; });
       form.querySelector("#vCompany").addEventListener("change",()=>{ coTouched=true; });
@@ -4927,6 +5006,41 @@ function invDialog(v, projectId){
           const upd=()=>{ const na=sel.value==="لا حاجة"; items.forEach(x=>x.classList.toggle("na-h",na)); note.hidden=!na; extra?.(na); }; sel.addEventListener("change",upd); upd(); };
         naSec("vMp","المستخلص ده ملوش قوة عاملة، فخاناتها مستخبية. لو احتجتها غيّر الحالة.");
         naSec("vIns","المستخلص ده ملوش تأمينات، فخاناتها مستخبية. لو احتجتها غيّر الحالة.", na=>{ if(!insF){ const fs=[...form.querySelectorAll('.sec[data-tab="ins"]')][1]; fs?.classList.toggle("na-h",na); } }); }
+      const dedLive = () => {
+        const out=form.querySelector("#dedOut"); if(!out) return;
+        const p=projByNo(val("vContract")), pc=dedProj(p);
+        const t={...d, projectId:p?.id||"", certNo:val("vCert").trim(), type:val("vType")||"مستخلص أعمال", gross:nval("vGross"), insStatus:val("vIns"), insRaise:nval("vRaise"), id:d.id, _draft:true};
+        const sec=form.querySelector("#dedSec"); const work=isWork(t.type); sec.classList.toggle("na-h",!work); if(!work) return;
+        const over={sys:val("dSys"), vat:val("dVat"), adv:val("dAdv"), typ:val("dTyp"), deferred:cNum(val("dDef"))||0};
+        const r=dedForInv(t, over);
+        form.querySelector("#dedSrc").innerHTML = !p ? "اختار العقد الأول." : `الإعدادات جاية من بيانات العقد${pc.sysAuto||!pc.vat||pc.advAuto?` <span class="faint">(${[pc.sysAuto?"النظام من الشركة":"", !pc.vat?"الضريبة مش متحددة في العقد":"", pc.advAuto?"الدفعات المقدمة افتراضي «نعم»":""].filter(Boolean).join(" · ")})</span>`:""}. لو غيّرتها هنا بتتحفظ على المستخلص ده بس — ولكل العقد عدّلها من بيانات المشروع. النسب نفسها في «القوائم والإعدادات».`;
+        if(!r || r.miss){ out.innerHTML=`<p class="hint">${r?.miss?`ناقص ${esc(r.miss)} علشان الحسبة تطلع.`:""}</p>`; form._ded=null; return; }
+        form._ded=r;
+        const act = (v?.ded||[]).filter(x=>x && x.L);
+        const A = {}; let aAmt=0, aBank=0; act.forEach(x=>{ aAmt+=num(x.amount); aBank+=num(x.L.bank); Object.entries(x.L).forEach(([k2,n])=>{ if(k2!=="bank") A[k2]=(A[k2]||0)+num(n); }); });
+        if(act.length){ const s0=Object.values(A).reduce((x,y)=>x+y,0); A.unc=Math.round((aAmt-s0-aBank)*100)/100; }
+        const rows = DED_LINES.filter(([k2])=>num(r.L[k2])||num(A[k2]));
+        const cell = (n)=>n==null?"—":`<span class="num">${fmt(n)}</span>`;
+        out.innerHTML = `<div class="calcs ded-k"><div><span>المستحق في الصرف ده</span><b class="num">${fmt(r.G)}</b></div><div><span>إجمالي الاستقطاعات</span><b class="num">${fmt(r.total)}</b><small>${pctTxt(r.G?r.total/r.G:0)} من المستحق</small></div><div class="hl"><span>الصافي المحوّل للبنك</span><b class="num">${fmt(r.bank)}</b><small>مقرّب لأقل ${fmt(r.rnd)}</small></div>${r.rest?`<div><span>لما يتصرف الفرق المؤجل</span><b class="num">${fmt(r.rest.bank)}</b></div>`:""}${act.length?`<div><span>الفعلي في كشف الاستقطاعات</span><b class="num">${fmt(aBank)}</b><small>الفرق ${fmt(r.bank-aBank)}</small></div>`:""}</div>
+          <div class="tscroll"><table class="dt ded-t"><thead><tr><th>البند</th><th class="n">المحسوب</th>${act.length?`<th class="n">الفعلي من الكشف</th>`:""}</tr></thead><tbody>${rows.map(([k2,l])=>`<tr><td>${l}</td><td class="n">${cell(r.L[k2]||0)}</td>${act.length?`<td class="n">${cell(A[k2]??0)}</td>`:""}</tr>`).join("")}
+          <tr class="ded-tot"><td>الصافي للبنك</td><td class="n"><b class="num">${fmt(r.bank)}</b></td>${act.length?`<td class="n"><b class="num">${fmt(aBank)}</b></td>`:""}</tr></tbody></table></div>
+          ${act.length?`<p class="hint">الفعلي من كشف الاستقطاعات: ${act.map(x=>`صفحة ${esc(x.page)}${x.pay?` · صرف <span class="dte">${dmy(x.pay)}</span>`:""}`).join("، ")}. «استقطاع غير مبوّب» في الفعلي = المبلغ − البنود المكتوبة − التحويل.</p>`:""}
+          ${state.canWrite?`<div class="vf-f"><button type="button" class="btn sm" id="dedUse">${ico("check")}استخدمه كالمتوقع للبنك</button></div>`:""}`;
+        out.querySelector("#dedUse")?.addEventListener("click",()=>{ const e=form.querySelector("#vBank"); const f=e.closest(".f"); if(f?._lkUnlock) f._lkUnlock(); e.value=String(r.bank); e.dispatchEvent(new Event("input",{bubbles:true})); form._bankAuto=true; toast(`اتكتب ${fmt(r.bank)} في «المتوقع تحويله للبنك»`); });
+      };
+      { const p=proj(d.projectId), pc=dedProj(p), c={...pc, ...(d.dedCalc||{})};
+        form.querySelector("#dSys").value=c.sys; form.querySelector("#dVat").value=c.vat||""; form.querySelector("#dAdv").value=c.adv; form.querySelector("#dTyp").value=d.dedCalc?.typ || dedTypeOf({...d, _draft:true});
+        let typTouched=!!d.dedCalc?.typ;
+        form.querySelector("#dTyp").addEventListener("change",()=>{ typTouched=true; });
+        ["dSys","dVat","dAdv","dTyp","dDef"].forEach(id=>{ const el=form.querySelector("#"+id); el.addEventListener("change",dedLive); el.addEventListener("input",dedLive); });
+        ["vContract","vCert","vType","vGross","vIns","vRaise"].forEach(id=>{ const el=form.querySelector("#"+id); const fn=()=>{ if(id==="vContract"){ const q=dedProj(projByNo(val("vContract"))); if(!d.dedCalc?.sys) form.querySelector("#dSys").value=q.sys; if(!d.dedCalc?.vat) form.querySelector("#dVat").value=q.vat||""; if(!d.dedCalc?.adv) form.querySelector("#dAdv").value=q.adv; }
+          if(!typTouched && /^(vContract|vCert|vType)$/.test(id)) form.querySelector("#dTyp").value=dedTypeOf({...d, projectId:projByNo(val("vContract"))?.id||"", certNo:val("vCert").trim(), type:val("vType"), _draft:true}); dedLive(); };
+          el?.addEventListener("input",fn); el?.addEventListener("change",fn); });
+        box0 = form.querySelector("#matBox"); box0.addEventListener("input",dedLive); box0.addEventListener("click",()=>setTimeout(dedLive));
+        form.querySelector("#vMatPrev").addEventListener("click",()=>setTimeout(dedLive));
+        form._bankAuto = !!d.bankAuto;
+        form.querySelector("#vBank").addEventListener("input",e=>{ if(e.isTrusted) form._bankAuto=false; });
+        dedLive(); }
       if(v) lockDialogSecs();
       const box = form.querySelector("#matBox");
       box.addEventListener("input", e => { const r=e.target.closest("[data-mi]"); if(!r) return; const m=d.materials[+r.dataset.mi]; m[e.target.dataset.mf]=e.target.value; r.querySelector("[data-mv]").textContent=fmt(num(m.qty)*num(m.price)); refresh(); matTotal(); });
@@ -5024,7 +5138,10 @@ function projDialog(p){
         ${fld("jIns","رقم ملف التأمينات (CS) — بيتفتح مرة واحدة للمشروع",d.insFileNo)}
         ${fld("jInsDate","تاريخ فتح ملف التأمينات",d.insFileDate,"date")}
         ${fld("jWage","نسبة الأجور (التأمينات) — مثال 0.12",d.wageRatio,"number")}
-        ${fld("jVat","نسبة الضريبة %",d.vatRate,"number",'placeholder="مثلًا 14 — لو مفيش اكتب 0"')}
+        ${fld("jVat","نسبة الضريبة %",d.vatRate,"number",'placeholder="14 أو 5.04 أو 0 أو 5 (عقود قبل 18/7/2025)"')}
+        ${sfld("jDedSys","نظام حساب الاستقطاعات",DED_SYS_L,DED_SYS_L.includes(d.dedSys)?d.dedSys:"","تلقائي من الشركة")}
+        ${sfld("jAdv","مشترك بالدفعات المقدمة؟",["نعم","لا"],d.advPay||"","نعم (افتراضي)")}
+        ${fld("jStamp","دمغة العقد (أول مستخلص)",d.stampFee,"number",'placeholder="27"')}
         <div class="f wide"><label for="jNotes">ملاحظات</label><textarea id="jNotes">${esc(d.notes||"")}</textarea></div>
       </div></section>
     </fieldset>`,
@@ -5037,7 +5154,7 @@ function projDialog(p){
       if(!val("jName").trim()){ toast("اكتب اسم المشروع"); return; }
       if(form.querySelector("#jRedOn").checked && !(num(val("jRed"))>0)){ toast("اكتب قيمة العقد بعد التخفيض"); form.querySelector("#jRed").focus(); return; }
       const data = {...stripId(d), contractNo:no, name:val("jName").trim(), shortName:val("jShort").trim(), location:val("jLoc").trim(), dept:val("jDept"), company:val("jCompany"),
-        unifiedCode:val("jCode").trim(), contractDate:val("jDate"), boqNo:val("jBoq").trim(), total:nval("jTotal"), reduced:form.querySelector("#jRedOn").checked, totalReduced:form.querySelector("#jRedOn").checked?nval("jRed"):"", reducedDate:form.querySelector("#jRedOn").checked?val("jRedDate"):"", insFileNo:val("jIns").trim(), insFileDate:val("jInsDate"), wageRatio:nval("jWage"), vatRate:nval("jVat"), notes:val("jNotes"), updatedAt:new Date().toISOString()};
+        unifiedCode:val("jCode").trim(), contractDate:val("jDate"), boqNo:val("jBoq").trim(), total:nval("jTotal"), reduced:form.querySelector("#jRedOn").checked, totalReduced:form.querySelector("#jRedOn").checked?nval("jRed"):"", reducedDate:form.querySelector("#jRedOn").checked?val("jRedDate"):"", insFileNo:val("jIns").trim(), insFileDate:val("jInsDate"), wageRatio:nval("jWage"), vatRate:nval("jVat"), dedSys:val("jDedSys"), advPay:val("jAdv"), stampFee:nval("jStamp"), notes:val("jNotes"), updatedAt:new Date().toISOString()};
       const ref = p ? db.collection("projects").doc(p.id) : db.collection("projects").doc();
       if(await save(ref, p ? rebase(state.projects, p.id, p, data) : data)){ dlg.close(); toast(p?"تم حفظ المشروع":"تمت إضافة المشروع"); logAct(p ? `عدّل بيانات مشروع: ${data.shortName||data.name}${(()=>{ const d=diffList(p,data,PROJ_SPEC); return d.length?" — "+d.join(" | "):""; })()}` : `أضاف مشروع جديد: ${data.shortName||data.name} — رقم العقد: ${data.contractNo}${has(data.total)?` | قيمة العقد: ${fmt(data.total)}`:""}`, "", ref.id); }
     },
@@ -5269,7 +5386,15 @@ function settingsDialog(){
       ${fld("cMpPct","نسبة القوة العاملة من الأجور (مثال 0.03)",c.mpPct,"number")}
       ${fld("cDefWage","نسبة الأجور الافتراضية (مثال 0.2)",c.defWage,"number")}
       ${sfld("cMpBase","أساس الحساب (للجهات التي تُحسب على كل مستخلص)",["الصافي","الإجمالي"],c.mpBase||"الصافي")}
-    </div></section>`,
+    </div></section>
+    ${(()=>{ const R=dedR(); return `<section class="sec" id="cDedSec"><h3>${ico("money")}نسب حاسبة الصافي للبنك <span class="r"><button type="button" class="btn sm ghost" id="cDedReset">${ico("undo")}رجّع الافتراضي</button></span></h3>
+      <p class="hint">غيّر النسبة هنا مرة واحدة فتتحدث الحاسبة في كل المستخلصات. اكتب النسب كسور (5% = 0.05).</p>
+      <div class="fields">${DED_SCAL.map(([k,l])=>fld("cDed_"+k,l,R[k],"number")).join("")}</div>
+      <h4 class="vf-h">نظام الجهة</h4>
+      <div class="tscroll"><table class="dt ded-cfg"><thead><tr><th>النظام</th><th>ضمان 5% من الوعاء (1/0)</th><th>معامل وعاء الإشراف</th><th>غير المبوّب</th><th>تقريب التحويل (0 = حسب النوع)</th></tr></thead><tbody>${DED_SYS_L.map((n,i)=>`<tr><td>${esc(n)}</td>${["wgBase","sup","unc","rnd"].map(f=>`<td><input class="cell num" data-dsys="${i}" data-df="${f}" value="${esc(R.sys[n][f])}" inputmode="decimal" aria-label="${esc(n)} ${f}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>
+      <h4 class="vf-h">الضريبة المخصومة من الوعاء</h4>
+      <div class="fields">${DED_VAT_L.map(([k,l])=>fld("cDedV_"+k.replace(".","_"),l,R.vat[k].ded,"number")).join("")}</div>
+    </section>`; })()}`,
     foot: footBtns("حفظ"),
     onSubmit: async ()=>{
       const lines = id => uniq(val(id).split(/\r?\n/).map(x=>x.trim()));
@@ -5277,11 +5402,16 @@ function settingsDialog(){
       const data = {...c, title:val("cTitle").trim(), lateDays:num(val("cLate"))||30, currency:val("cCur").trim()||"ج.م",
         depts:c.depts.filter(x=>x.name.trim()).map(x=>({name:x.name.trim(),hasStages:x.hasStages!==false,mp:!!x.mp})),
         stages:lines("cStages"), types, companies:lines("cCompanies"), insStatuses:lines("cInsSt"), projSteps:lines("cProjSteps"), mpPct:num(val("cMpPct")), defWage:num(val("cDefWage")), mpBase:val("cMpBase")};
-      const chgList = (()=>{ const L={title:"عنوان الكشف",lateDays:"حد التأخير",currency:"العملة",depts:"جهات الإسناد",stages:"أماكن المستخلص",types:"أنواع المستخلص",companies:"الشركات",insStatuses:"حالات التأمينات",projSteps:"مراحل المشروع",mpPct:"نسبة القوة العاملة",defWage:"نسبة الأجور الافتراضية",mpBase:"أساس حساب القوة العاملة"}; const S=JSON.stringify, chg=Object.keys(L).filter(k=>S(state.cfg[k]??"")!==S(data[k]??"")).map(k=>{ const a=state.cfg[k], b=data[k]; if(Array.isArray(a)||Array.isArray(b)){ const A=(a||[]).map(x=>x.name||x), B=(b||[]).map(x=>x.name||x), add=B.filter(x=>!A.includes(x)), rm=A.filter(x=>!B.includes(x)); return `${L[k]}: ${[add.length?`أضاف ${add.join("، ")}`:"", rm.length?`شال ${rm.join("، ")}`:"", !add.length&&!rm.length?"غيّر الترتيب أو التفاصيل":""].filter(Boolean).join(" · ")}`; } return `${L[k]}: ${DFMT.txt(a)} ← ${DFMT.txt(b)}`; }); return chg; })();
+      { const R=dedR(), dd={}; DED_SCAL.forEach(([k])=>{ const x=cNum(val("cDed_"+k)); if(x!=="" && x!==DED_DEF[k]) dd[k]=x; });
+        const sys={}; DED_SYS_L.forEach((n,i)=>{ const o={...DED_DEF.sys[n]}; form.querySelectorAll(`[data-dsys="${i}"]`).forEach(e=>{ const x=cNum(e.value); if(x!=="") o[e.dataset.df]=x; }); if(JSON.stringify(o)!==JSON.stringify(DED_DEF.sys[n])) sys[n]=o; });
+        const vat={}; DED_VAT_L.forEach(([k])=>{ const x=cNum(val("cDedV_"+k.replace(".","_"))); if(x!=="" && x!==DED_DEF.vat[k].ded) vat[k]={...DED_DEF.vat[k], ded:x}; });
+        if(Object.keys(sys).length) dd.sys=sys; if(Object.keys(vat).length) dd.vat=vat; data.ded=dd; }
+      const chgList = (()=>{ const L={title:"عنوان الكشف",lateDays:"حد التأخير",currency:"العملة",depts:"جهات الإسناد",stages:"أماكن المستخلص",types:"أنواع المستخلص",companies:"الشركات",insStatuses:"حالات التأمينات",projSteps:"مراحل المشروع",mpPct:"نسبة القوة العاملة",defWage:"نسبة الأجور الافتراضية",mpBase:"أساس حساب القوة العاملة",ded:"نسب حاسبة الصافي للبنك"}; const S=JSON.stringify, chg=Object.keys(L).filter(k=>S(state.cfg[k]??"")!==S(data[k]??"")).map(k=>{ const a=state.cfg[k], b=data[k]; if(Array.isArray(a)||Array.isArray(b)){ const A=(a||[]).map(x=>x.name||x), B=(b||[]).map(x=>x.name||x), add=B.filter(x=>!A.includes(x)), rm=A.filter(x=>!B.includes(x)); return `${L[k]}: ${[add.length?`أضاف ${add.join("، ")}`:"", rm.length?`شال ${rm.join("، ")}`:"", !add.length&&!rm.length?"غيّر الترتيب أو التفاصيل":""].filter(Boolean).join(" · ")}`; } if(k==="ded") return `${L[k]}: اتعدلت`; return `${L[k]}: ${DFMT.txt(a)} ← ${DFMT.txt(b)}`; }); return chg; })();
       if(await save(db.doc("config/main"), data)){ dlg.close(); toast("تم حفظ الإعدادات"); const chg=chgList;
         logAct(`عدّل القوائم والإعدادات${chg.length?" — "+chg.join(" | "):""}`, "", ""); }
     },
     onMount: ()=>{
+      form.querySelector("#cDedReset").onclick=()=>{ DED_SCAL.forEach(([k])=>{ form.querySelector("#cDed_"+k).value=DED_DEF[k]; }); DED_SYS_L.forEach((n,i)=>form.querySelectorAll(`[data-dsys="${i}"]`).forEach(e=>e.value=DED_DEF.sys[n][e.dataset.df])); DED_VAT_L.forEach(([k])=>{ form.querySelector("#cDedV_"+k.replace(".","_")).value=DED_DEF.vat[k].ded; }); toast("رجعت النسب الافتراضية — اضغط حفظ"); };
       form.querySelector("#goDq").onclick=()=>{ closeAllDlg(); state.tab="dq"; render(); window.scrollTo(0,0); markEnter(); };
       const box=form.querySelector("#deptBox");
       box.addEventListener("input", e=>{ const r=e.target.closest("[data-di]"); if(!r) return; const x=c.depts[+r.dataset.di]; const f=e.target.dataset.df; x[f] = e.target.type==="checkbox" ? e.target.checked : e.target.value; });
