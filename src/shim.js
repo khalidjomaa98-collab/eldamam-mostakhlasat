@@ -87,9 +87,9 @@
      (تعديل دفعة = شيل القديمة + إضافة الجديدة، فمش بتتكرر) */
   function mergeList(base, mine, theirs){
     const cnt = a => { const m = new Map(); (a || []).forEach(x => { const t = J(x); m.set(t, (m.get(t) || 0) + 1); }); return m; };
-    const B = cnt(base), M = cnt(mine), rm = new Map(), add = [], seen = new Map();
+    const B = cnt(base), M = cnt(mine), H = cnt(theirs), rm = new Map(), add = [], seen = new Map();
     B.forEach((n, t) => { const d = n - (M.get(t) || 0); if(d > 0) rm.set(t, d); });
-    (mine || []).forEach(x => { const t = J(x), u = (seen.get(t) || 0) + 1; seen.set(t, u); if(u > (B.get(t) || 0)) add.push(x); });
+    (mine || []).forEach(x => { const t = J(x), u = (seen.get(t) || 0) + 1; seen.set(t, u); if(u > Math.max(B.get(t) || 0, H.get(t) || 0)) add.push(x); });
     return [...(theirs || []).filter(x => { const t = J(x), r = rm.get(t) || 0; if(r > 0){ rm.set(t, r - 1); return false; } return true; }), ...add];
   }
   function merge3(base, mine, theirs, fieldsOut){
@@ -162,12 +162,13 @@
     return { row: res.data };
   }
   async function flush(){
-    if(syncing || !online() || !session) return; syncing = true; updateSyncUi();
+    if(syncing || !online() || !session) return; syncing = true; updateSyncUi(); let badItem = false;
     try{
       for(const p of [...pending.values()]){
         let r; try{ r = await flushOne(p); if(r.retry) r = await flushOne(p); }
         catch(e){
           if(e?.code === "42501" || /row-level security|permission/i.test(e?.message || "")){ pending.delete(p.k); await idbWrite("pending", st => st.delete(p.k)); touch(p.collection); toastSafe("مالكش صلاحية تعديل — اتلغى تعديل على «" + p.id + "»"); continue; }
+          if(/^(22|23|54)/.test(e?.code || "")){ badItem = true; continue; } // السيرفر رفض السجل ده بعينه: نكمّل الباقي وهو يفضل منتظر
           throw e;
         }
         if(r.retry) continue;
@@ -181,7 +182,7 @@
         touch(p.collection);
       }
       await pull();
-      lastErr = "";
+      lastErr = badItem ? "فيه تعديل السيرفر رفضه — كلّم مدير البرنامج" : "";
       if(conflictsNote.length){ const list = conflictsNote; conflictsNote = [];
         let shown = false; try{ shown = typeof window.onSyncConflicts === "function" && window.onSyncConflicts(list) === true; }catch{}
         if(!shown) toastSafe(`اتدمجت تعديلاتك مع تعديلات حد تاني على ${list.length} مستند — راجع الخانات اللي اتعدلت من الطرفين`); }
