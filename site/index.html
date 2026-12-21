@@ -2666,11 +2666,11 @@ html{-webkit-tap-highlight-color:transparent}
   .vsum .istp .isp+.isp::before{top:9px}
   .vsum .istp .isp small{display:block!important;position:static!important;font-size:.6rem!important;white-space:nowrap!important;padding-bottom:0}
   .vsum .istp .isp{padding-bottom:0!important}
-  dialog.drawer:has(.vsum) .dtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:8px 0 0;padding:0 0 8px;overflow:visible;mask-image:none;-webkit-mask-image:none}
-  dialog.drawer:has(.vsum) .dtabs button{padding:7px 4px;font-size:.76rem;text-align:center;border-radius:10px;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  dialog.drawer:has(.vsum) .dtabs button[aria-selected="true"]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent-strong)}
-  dialog.drawer:has(.vsum) .dtabs .dt-ind{display:none}
-  dialog.drawer:has(.vsum) .dtabs .dt-n{margin:0}
+  dialog.drawer:has(.dtabs) .dtabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:8px 0 0;padding:0 0 8px;overflow:visible;mask-image:none;-webkit-mask-image:none}
+  dialog.drawer:has(.dtabs) .dtabs button{padding:7px 4px;font-size:.76rem;text-align:center;border-radius:10px;border:1px solid var(--line2);display:flex;align-items:center;justify-content:center;gap:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  dialog.drawer:has(.dtabs) .dtabs button[aria-selected="true"]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 45%,transparent);color:var(--accent-strong)}
+  dialog.drawer:has(.dtabs) .dtabs .dt-ind{display:none}
+  dialog.drawer:has(.dtabs) .dtabs .dt-n{margin:0}
   .dw .sec h3>.r:not(.ub){display:none}
 }
 .dw .sec:has(.na-note:not([hidden])) h3>.r.ub{display:none}
@@ -3070,6 +3070,79 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
 .mp-src .chip{cursor:pointer;border:1px solid var(--line)}.mp-src .chip:hover{border-color:var(--accent);color:var(--accent-strong)}
 #mRelink{color:var(--warn);display:flex;gap:6px;align-items:center}
 .mat-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .mat-co button{padding:8px 16px;font-size:.88rem} .mat-yr{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted)} .mat-yr select{height:38px;padding-block:0;min-width:120px}
+/* ===== تنسيق موحد لكل الصفحات (ترتيب ومسافات ومقاسات بس، من غير ألوان جديدة) ===== */
+/* رأس الصفحة: العنوان والزراير في سطر واحد */
+.ph>div:first-child{min-width:0}
+@media (min-width:900px){ .ph{flex-wrap:nowrap!important} .ph>div:first-child{flex:1 1 0} .ph .tools{flex:none;flex-wrap:nowrap} }
+/* الأرقام: كلها على اليمين وبنفس الترتيب */
+.kpi .val{text-align:right;unicode-bidi:plaintext}
+.kpi{justify-content:flex-start}
+.kpi .val small{margin-inline:4px}
+.kpi .lbl{min-height:22px}
+:root:root:root .kpi.lead :is(.lbl,.lbl svg.i,.sub,.vfull,.val small){color:rgba(255,255,255,.86)!important}
+:root:root:root .kpi.lead :is(.bad-t,.dl.bad){color:#fecaca!important}
+/* عناوين الأقسام */
+.panel>.hd{min-height:54px;box-sizing:border-box}
+.panel>.hd h2,.sx-h h2{font-size:1rem;font-weight:700}
+.dw-h h2{font-weight:700}
+/* الفلاتر: سطر واحد متساوي، وسهم القوايم شكل واحد */
+:root:root:root :is(.main .fbar,.dw .fields,.mat-yr,.msort) select:not(.lockv){appearance:none;-webkit-appearance:none;padding-left:32px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2372829a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:left 10px center!important;background-size:16px 16px!important;text-overflow:ellipsis}
+.main .fbar .btn.sm{min-height:44px;align-self:flex-end}
+@media (min-width:1200px){
+  :is(#v-ins,#v-mp,#v-proj,#v-paylog)>.fbar{flex-wrap:nowrap}
+  :is(#v-ins,#v-mp,#v-proj,#v-paylog)>.fbar>input[type="search"]{flex:1 1 150px;min-width:140px;width:auto}
+  :is(#v-ins,#v-mp,#v-proj,#v-paylog)>.fbar>.fi{flex:0 1 auto;min-width:0}
+  :root:root:root :is(#v-ins,#v-mp,#v-proj,#v-paylog)>.fbar>.fi>select{min-width:0;width:100%;max-width:160px}
+  :is(#v-ins,#v-mp,#v-proj,#v-paylog)>.fbar>:is(.btn,.seg){flex:none;white-space:nowrap}
+  #satFbar>.sp{flex:1 0 100%;height:0}
+  #satFbar>label.fi{flex:1 1 0} #satFbar>#sSavePre{margin-inline-start:auto}
+}
+.q-row{display:flex;gap:8px;align-items:stretch}
+.q-row>.qbar{flex:1;min-width:0}
+/* الرئيسية */
+@media (min-width:1200px){ #hNeed .need-l,#coAlerts .coal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} }
+.tr-v{font-size:.7rem;overflow:visible}
+/* شريط الجاهز وحالات المشاريع */
+#pHealth{gap:6px} #pHealth .alert{padding:6px 11px;gap:6px;font-size:.8rem}
+/* الجداول العريضة */
+@media (min-width:701px) and (max-width:1600px){
+  #mpTable :is(td,th),#matTable:not(#_) :is(td,th){padding-inline:6px!important}
+  #mpTable td.pn{min-width:140px}
+}
+/* إلغاء الصرف: هادي لحد ما تقف عليه */
+#plTable .pl-undo:not([data-armed]):not(:hover):not(:focus-visible){color:var(--muted);border-color:transparent;background:transparent;box-shadow:none}
+.nav button[data-tab="co"] .lbl{font-size:.94em;letter-spacing:-.02em}
+@media (max-width:700px){
+  /* زرار Excel لوحده جنب العنوان */
+  .ph:has(.tools>.btn:only-child:not(.primary)){flex-wrap:nowrap;align-items:flex-start}
+  .ph:has(.tools>.btn:only-child:not(.primary))>div:first-child{flex:1 1 0}
+  .ph:has(.tools>.btn:only-child:not(.primary)) .tools{width:auto;flex:none}
+  #v-inv .ph .tools{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}
+  #v-inv .ph .tools>.seg>button{padding-inline:4px;font-size:.78rem;white-space:nowrap}
+  .kpis>.kpi:last-child:nth-child(odd){grid-column:1/-1}
+  #invTabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:10px 12px} #invTabs button{flex:none} #invTabs button .a{display:none}
+  .main .fbar.mf:not(.open):has(.arch-seg)>.arch-seg{flex:1 1 100%}
+  .main .fbar.mf:not(.open):has(.arch-seg)>input[type="search"]{flex:1 1 0;width:0;min-width:140px}
+  .main .fbar.mf .mfbtn{height:44px}
+  .main .fbar.mf.open>.arch-seg{grid-column:1/-1;display:flex} .main .fbar.mf.open>.arch-seg button{flex:1}
+  .ps-t:last-child:nth-child(odd){grid-column:1/-1}
+  .q-row .fbtn{align-self:stretch;flex:none}
+  .rdy-bar>.faint,.rdy-bar>.hint{flex-basis:100%;font-size:.74rem}
+  #coAlerts .coal.short>:nth-child(n+4){display:none}
+  .tr-v{display:block;font-size:.62rem}
+  .panel>.hd{min-height:50px}
+  /* سجل الصرف والقوة العاملة */
+  :root:root:root #plTable:not(#_) tr.cor>td{background:transparent!important}
+  :root:root:root #mpTable:not(#_) td.sel{box-shadow:none!important}
+  /* جهات الإسناد في الإعدادات */
+  .lrow[data-di]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) 40px;gap:8px;padding-bottom:12px;margin-bottom:12px;border-bottom:1px solid var(--line2)}
+  .lrow[data-di]>input{grid-column:1/3;grid-row:1;width:100%;height:44px;box-sizing:border-box}
+  .lrow[data-di]>button{grid-column:3;grid-row:1;justify-self:center}
+  .lrow[data-di]>label{grid-row:2;min-width:0;font-size:.78rem}
+  .lrow[data-di]>label:last-of-type{grid-column:2/4}
+}
+/* النوافذ: الخمس خانات في سطر واحد بدل خانة لوحدها */
+@media (min-width:1000px){ .dw .fields:has(#vDate){grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.4fr) minmax(0,1fr)} .dw .fields:has(#vDate)>.f>label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} }
 </style>
 <style>
 [hidden]{display:none!important}
@@ -3628,12 +3701,22 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
         <div><h1 id="satTitle">كشف المتابعة</h1><div class="sub" id="satSub"></div></div>
         <div class="tools"><button class="btn" id="satXlsx" hidden><svg class="i"><use href="#i-dl"/></svg>Excel</button><button class="btn" id="satHtml" hidden><svg class="i"><use href="#i-print"/></svg>تقرير PDF</button></div>
       </div>
+      <section class="panel sumx">
+        <div class="sx-nums" id="satKpis"></div>
+        <div class="sx-sec">
+          <div class="sx-h"><button type="button" class="pipe-tg" id="pipeTg" aria-expanded="false"><svg class="i"><use href="#i-up"/></svg><h2>توزيع المستخلصات على الأماكن</h2></button><span class="muted pipe-mini" id="pipeMini"></span><span class="muted pipe-hint">اضغط على المكان لعرض مستخلصاته فقط</span><button type="button" class="btn sm ghost" id="mxToggle" aria-expanded="false" style="margin-inline-start:auto">جدول الإدارة × المكان</button></div>
+          <div class="pipe" id="satPipe"></div>
+          <div class="pipe-empty" id="satPipeE"></div>
+        </div>
+        <div class="tscroll" id="mxWrap" hidden><table class="mx" id="satMatrix"></table></div>
+        <div class="sx-alerts" hidden><span class="sx-lbl">تحتاج متابعة</span><div id="satAlerts"></div></div>
+      </section>
       <div class="sat-stick">
-      <div class="qbar"><svg class="i"><use href="#i-search"/></svg><input id="sQ" type="search" placeholder="ابحث في الكشف: اسم المشروع، رقم العقد، الكود الموحد، المقايسة، رقم المستخلص، الملاحظات، أو أي مبلغ…" aria-label="بحث في كشف المتابعة" autocomplete="off"><span class="qcnt" id="sQn" hidden></span></div>
+      <div class="q-row"><div class="qbar"><svg class="i"><use href="#i-search"/></svg><input id="sQ" type="search" placeholder="ابحث في الكشف: اسم المشروع، رقم العقد، الكود الموحد، المقايسة، رقم المستخلص، الملاحظات، أو أي مبلغ…" aria-label="بحث في كشف المتابعة" autocomplete="off"><span class="qcnt" id="sQn" hidden></span></div>
+  <button class="btn fbtn" id="fToggle" aria-expanded="false"><svg class="i"><use href="#i-list"/></svg><span id="fToggleTxt">الفلاتر</span></button></div>
         <div class="qtabs" id="satTabs" role="tablist" aria-label="عرض سريع"></div>
       </div>
       <div class="pres" id="sPresets"></div>
-      <button class="btn fbtn" id="fToggle" aria-expanded="false"><svg class="i"><use href="#i-list"/></svg><span id="fToggleTxt">الفلاتر</span></button>
       <div class="fbar fold" id="satFbar">
         <label class="fi"><span>الإدارة</span><select id="sDept"></select></label>
         <label class="fi"><span>مكان المستخلص</span><select id="sStage"></select></label>
@@ -3646,16 +3729,6 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
         <button class="btn sm ghost" id="sSavePre" title="احفظ الفلاتر الحالية كزرار ترجعله بضغطة"><svg class="i"><use href="#i-plus"/></svg>حفظ كمفضلة</button>
         <button class="btn sm ghost" id="sClear" hidden><svg class="i"><use href="#i-x"/></svg>مسح الفلاتر</button>
       </div>
-      <section class="panel sumx">
-        <div class="sx-nums" id="satKpis"></div>
-        <div class="sx-sec">
-          <div class="sx-h"><button type="button" class="pipe-tg" id="pipeTg" aria-expanded="false"><svg class="i"><use href="#i-up"/></svg><h2>توزيع المستخلصات على الأماكن</h2></button><span class="muted pipe-mini" id="pipeMini"></span><span class="muted pipe-hint">اضغط على المكان لعرض مستخلصاته فقط</span><button type="button" class="btn sm ghost" id="mxToggle" aria-expanded="false" style="margin-inline-start:auto">جدول الإدارة × المكان</button></div>
-          <div class="pipe" id="satPipe"></div>
-          <div class="pipe-empty" id="satPipeE"></div>
-        </div>
-        <div class="tscroll" id="mxWrap" hidden><table class="mx" id="satMatrix"></table></div>
-        <div class="sx-alerts" hidden><span class="sx-lbl">تحتاج متابعة</span><div id="satAlerts"></div></div>
-      </section>
       <div id="satList" style="display:flex;flex-direction:column;gap:22px"></div>
     </div>
 
@@ -3664,13 +3737,13 @@ body.side-mini .syncpill{font-size:0;gap:0;padding:7px;justify-content:center}
         <div><h1>حركة المستخلصات</h1><div class="sub" id="mvSub">كل انتقال وصرف مسجل بتاريخه</div></div>
         <div class="tools"><button class="btn" id="mvXlsx"><svg class="i"><use href="#i-dl"/></svg>Excel</button></div>
       </div>
+      <div class="kpis" id="mvKpis"></div>
       <div class="fbar">
         <input type="search" id="mvQ" placeholder="ابحث باسم المشروع أو رقم العقد أو المستخلص…" aria-label="بحث">
         <div class="fi"><span>الفترة</span><div class="seg" id="mvPer"><button data-v="7">آخر أسبوع</button><button data-v="30">آخر شهر</button><button data-v="90">آخر 3 شهور</button><button data-v="0">الكل</button></div></div>
         <label class="fi"><span>المكان</span><select id="mvStage"></select></label>
         <label class="fi"><span>نوع الحركة</span><select id="mvKind"><option value="">الكل</option><option value="stage">تنقلات</option><option value="paid">صرف</option></select></label>
       </div>
-      <div class="kpis" id="mvKpis"></div>
       <div class="mv-grid">
         <section class="panel mv-main"><div class="hd"><h2>سجل الحركة</h2><span class="muted" id="mvCnt"></span></div><div class="bd" id="mvList"></div></section>
         <aside class="panel mv-side"><div class="hd"><h2>مدة البقاء في كل مكان</h2><span class="muted">اضغط على المكان لعرض حركته</span></div><div class="bd" id="mvStay"></div></aside>
@@ -4171,8 +4244,8 @@ function renderHome(){
   const months=[]; for(let i=11;i>=0;i--) months.push(ymAdd(t,-i));
   const mv=months.map(m=>({m, val:sum(paid.filter(([v])=>(v.paidDate||"").startsWith(m)),([v,k])=>k.net), n:paid.filter(([v])=>(v.paidDate||"").startsWith(m)).length}));
   const mx=Math.max(1,...mv.map(x=>x.val)), AR=["يناير","فبراير","مارس","أبريل","مايو","يونيو","يوليو","أغسطس","سبتمبر","أكتوبر","نوفمبر","ديسمبر"];
-  $("#hTrend").innerHTML = `<div class="tr-ch">${mv.map(x=>`<button type="button" class="tr-c ${x.m===m0?"cur":""}" data-gotab="paylog" title="${AR[+x.m.slice(5)-1]} ${x.m.slice(0,4)}: ${fmt(x.val)} (${x.n} مستخلص)"><span class="tr-v">${x.val?(shortAr(x.val)||fmt(x.val)):""}</span><i style="height:${Math.max(x.val?4:0,Math.round(x.val/mx*100))}%"></i><span class="tr-m">${AR[+x.m.slice(5)-1].slice(0,3)}</span></button>`).join("")}</div>
-    <p class="hint" style="margin:8px 0 0">${(()=>{ const noDate=paid.filter(([v])=>!isD(v.paidDate)).length; return noDate?`${noDate} مستخلص مصروف من غير تاريخ صرف مش محسوبين هنا.`:"محسوب بتاريخ الصرف."; })()}</p>`;
+  $("#hTrend").innerHTML = `<div class="tr-ch">${mv.map(x=>`<button type="button" class="tr-c ${x.m===m0?"cur":""}" data-gotab="paylog" title="${AR[+x.m.slice(5)-1]} ${x.m.slice(0,4)}: ${fmt(x.val)} (${x.n} مستخلص)"><span class="tr-v">${x.val?(x.val>=1e7?Math.round(x.val/1e6):(x.val/1e6).toFixed(1)):""}</span><i style="height:${Math.max(x.val?4:0,Math.round(x.val/mx*100))}%"></i><span class="tr-m">${AR[+x.m.slice(5)-1].slice(0,3)}</span></button>`).join("")}</div>
+    <p class="hint" style="margin:8px 0 0">${(()=>{ const noDate=paid.filter(([v])=>!isD(v.paidDate)).length; return noDate?`${noDate} مستخلص مصروف من غير تاريخ صرف مش محسوبين هنا.`:"محسوب بتاريخ الصرف."; })()} الأرقام فوق الأعمدة بالمليون.</p>`;
   // الفلوس فين
   const stages=[...(cfg.stages||[]),"غير محدد"];
   const byStage=stages.map(st=>{ const r=un.filter(([v,k])=>k.stage===st); return {label:st,value:sum(r,([v,k])=>k.net),count:r.length,color:stageColor(st),dot:stageColor(st),act:`data-go-stage="${esc(st)}"`}; }).filter(r=>r.count).sort((a,b)=>b.value-a.value);
@@ -7231,8 +7304,8 @@ function renderCo(){
   $("#coKpis").innerHTML = coKpisHtml(all);
   const al = all.flatMap(coAlerts).sort((a,b)=>SEV_ORD[a.sev]-SEV_ORD[b.sev]);
   $("#coAlCount").textContent = al.length ? `${al.length} تنبيه` : "";
-  const shown = state.coAlAll ? al : al.slice(0,8);
-  $("#coAlerts").innerHTML = al.length ? `<div class="coal">${shown.map(a=>`<button type="button" class="coa ${a.sev}" data-co="${esc(a.s.p.id)}"><span class="coa-t">${esc(a.tag)}</span><span class="coa-b"><b>${esc(a.title)}</b><span>${esc(pName(a.s.p,true))}${realId(a.s.p.contractNo)?` · عقد ${esc(a.s.p.contractNo)}`:""} — ${esc(a.detail)}</span></span>${ico("up")}</button>`).join("")}</div>${al.length>8?`<div class="more" style="padding:10px 0 0"><button type="button" class="btn sm" id="coAlToggle">${state.coAlAll?"عرض أقل":`عرض كل التنبيهات (${al.length})`}</button></div>`:""}`
+  const shown = state.coAlAll ? al : al.slice(0,6);
+  $("#coAlerts").innerHTML = al.length ? `<div class="coal ${state.coAlAll?"":"short"}">${shown.map(a=>`<button type="button" class="coa ${a.sev}" data-co="${esc(a.s.p.id)}"><span class="coa-t">${esc(a.tag)}</span><span class="coa-b"><b>${esc(a.title)}</b><span>${esc(pName(a.s.p,true))}${realId(a.s.p.contractNo)?` · عقد ${esc(a.s.p.contractNo)}`:""} — ${esc(a.detail)}</span></span>${ico("up")}</button>`).join("")}</div>${al.length>6?`<div class="more" style="padding:10px 0 0"><button type="button" class="btn sm" id="coAlToggle">${state.coAlAll?"عرض أقل":`عرض كل التنبيهات (${al.length})`}</button></div>`:""}`
     : `<div class="empty">${ico("check")}<div>لا توجد تنبيهات على مستحقات ما بعد الختامي.</div></div>`;
   const f = state.coFilter;
   { const sel=$("#coCatF"); if(sel){ sel.innerHTML = CO_CATS.map(([k,l])=>{ const n=all.filter(s=>coCat(s,k)).length; return (n||f.cat===k||k==="") ? `<option value="${k}" ${f.cat===k?"selected":""}>${esc(k===""?"الكل":l)} (${n})</option>` : ""; }).join(""); } }
@@ -7652,7 +7725,7 @@ const satChanged = () => { clearSel(); saveFilters(); memo.clear(); renderSat();
 Object.entries(satMap).forEach(([id,k])=>$("#"+id).addEventListener("change",e=>{ state.satFilter[k]=e.target.value; satChanged(); }));
 $("#sGroup").onclick=e=>{ const b=e.target.closest("button"); if(b){ state.satFilter.group=b.dataset.v; satChanged(); } };
 $("#sShort").onclick=e=>{ const b=e.target.closest("button"); if(b){ state.satFilter.short=b.dataset.v==="1"; satChanged(); } };
-$("#fToggle").onclick=()=>{ const o=$("#satFbar").classList.toggle("open"); $("#fToggle").setAttribute("aria-expanded",o); };
+$("#fToggle").onclick=()=>{ const o=$("#satFbar").classList.toggle("open"); $("#fToggle").setAttribute("aria-expanded",o); if(o) $("#satFbar").scrollIntoView({block:"center"}); };
 $("#sClear").onclick=()=>{ Object.assign(state.satFilter,{dept:"",stage:"",company:"",loc:"",type:"",alert:""}); state.satQ=""; $("#sQ").value=""; satChanged(); };
 document.addEventListener("click", e=>{ const b=e.target.closest(".msel-b"); if(b){ e.preventDefault(); openMsel(b.dataset.msel); } });
 $("#sSavePre").onclick=()=>{ const f=state.satFilter, parts=[msLab(f.dept),msLab(f.stage),msLab(f.company,coShort),msLab(f.loc),msLab(f.type,t=>t==="__ret"?"الردود":t),state.satQ&&`«${state.satQ}»`].filter(Boolean);
@@ -8360,7 +8433,8 @@ document.querySelectorAll(".main .fbar:not(.fold)").forEach(fb=>{
   const b=document.createElement("button"); b.type="button"; b.className="btn mfbtn"; b.setAttribute("aria-expanded","false");
   b.innerHTML=`${ico("list")}<span>الفلاتر</span><b class="mf-n" hidden></b>`;
   const srch=fb.querySelector('input[type="search"]'); const host=srch ? (srch.closest(".fbar > *")||srch) : null;
-  if(host && host.nextSibling) fb.insertBefore(b, host.nextSibling); else fb.prepend(b);
+  if([...fb.children].every(x=>x===host||x.matches(".arch-seg,.gp-save"))) return;
+  if(host) host.after(b); else fb.prepend(b);
   b.onclick=()=>{ const o=fb.classList.toggle("open"); b.setAttribute("aria-expanded",String(o)); };
   const cnt=()=>{ let n=0; fb.querySelectorAll("select:not([hidden])").forEach(x=>{ if(x.value && x.selectedIndex>0) n++; }); fb.querySelectorAll('input[type="checkbox"]').forEach(x=>{ if(x.checked) n++; }); fb.querySelectorAll('input[type="date"]').forEach(x=>{ if(x.value) n++; });
     const e=b.querySelector(".mf-n"); e.hidden=!n; e.textContent=n; };
