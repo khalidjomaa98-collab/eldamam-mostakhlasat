@@ -20,8 +20,9 @@
     r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
   });
   const idbAll = async store => { const d = await idbOpen(); return new Promise((res, rej) => { const q = d.transaction(store).objectStore(store).getAll(); q.onsuccess = () => res(q.result || []); q.onerror = () => rej(q.error); }); };
-  const idbWrite = async (store, fn) => { const d = await idbOpen(); return new Promise((res, rej) => { const t = d.transaction(store, "readwrite"); fn(t.objectStore(store)); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); };
+  const idbWrite = async (store, fn) => { const d = await idbOpen(); return new Promise((res, rej) => { const t = d.transaction(store, "readwrite"); fn(t.objectStore(store)); t.oncomplete = () => res(); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error("aborted")); }); };
   const idbMetaGet = async key => { const d = await idbOpen(); return new Promise(res => { const q = d.transaction("meta").objectStore("meta").get(key); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); }); };
+  const idbGetMany = async (store, keys) => { const d = await idbOpen(); return new Promise((res, rej) => { const out = [], t = d.transaction(store), s = t.objectStore(store); keys.forEach(k => { const q = s.get(k); q.onsuccess = () => { if(q.result) out.push(q.result); }; }); t.oncomplete = () => res(out); t.onerror = () => rej(t.error); }); };
   const idbMetaSet = (key, val) => idbWrite("meta", s => s.put(val, key));
 
   /* ---------- طبقتين: نسخة السيرفر + تعديلات الجهاز المنتظرة ---------- */
@@ -53,23 +54,52 @@
   }
   /* أي تغيير في طابور التعديلات بيتعمل واحد ورا التاني (حفظ من المستخدم / نتيجة رفع)، عشان ما يمسحوش شغل بعض */
   let chain = Promise.resolve();
-  const locked = fn => { const r = chain.then(fn); chain = r.catch(() => {}); return r; };
+  /* ونفس الكلام بين النوافذ المفتوحة على نفس الجهاز. لو نافذة نايمة ماسكة القفل بنكمّل بعد 4 ثواني بدل ما الحفظ يقف */
+  const across = async fn => {
+    if(!navigator.locks) return fn();
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 4000); let ran = false;
+    try{ return await navigator.locks.request("mostakhlasat-pending", { signal: ac.signal }, () => { ran = true; clearTimeout(t); return fn(); }); }
+    catch(e){ if(ran) throw e; return fn(); } finally { clearTimeout(t); } };
+  const locked = fn => { const r = chain.then(() => across(fn)); chain = r.catch(() => {}); return r; };
+  const sameP = (a, b) => a.n && b.n ? a.n === b.n : a.at === b.at;
+  const bc = typeof BroadcastChannel === "function" ? new BroadcastChannel("mostakhlasat-sync") : null;
+  const tellTabs = m => { try{ bc?.postMessage(m); }catch{} };
+  if(bc) bc.onmessage = e => { if(!loadedLocal || leaving) return; if(e.data === "out") return reboot(); locked(syncPend).catch(() => {}); };
+  /* الحساب اتغيّر (أو خرج) من نافذة تانية: النافذة دي بتقف وتتفتح من جديد بالحساب الحالي، علشان بيانات حساب ما تتبعتش باسم التاني */
+  let leaving = false;
+  function reboot(){ if(leaving) return; leaving = true; session = null; location.reload(); }
+  const setSession = s => { if(loadedLocal && s?.user?.id && s.user.id !== uid) reboot(); else if(s && !leaving) session = s; };
+  /* الطابور المتخزن على الجهاز هو الأصل: قبل أي حفظ أو رفع بناخد منه تعديلات النوافذ التانية (بيتنده جوه locked) */
+  async function syncPend(){
+    const owner = await idbMetaGet("owner");
+    if(owner && owner !== uid){ reboot(); throw new Error("account changed"); }
+    const disk = new Map((await idbAll("pending")).map(p => [p.k, p])), gone = [...pending.keys()].filter(k => !disk.has(k));
+    /* تعديل نافذة تانية رفعته: نتيجته متخزنة في نسخة السيرفر على الجهاز */
+    const rows = gone.length ? await idbGetMany("server", gone) : [];
+    const ch = [], ks = [...gone, ...[...disk.keys()].filter(k => { const c = pending.get(k); return !c || !sameP(c, disk.get(k)); })];
+    const was = ks.map(seenJ);
+    rows.forEach(r => { const c = server.get(r.k); if(!c || c.version <= r.version) server.set(r.k, r); });
+    ks.forEach((k, i) => { const c = pending.get(k) || disk.get(k); if(disk.has(k)) pending.set(k, disk.get(k)); else pending.delete(k); if(seenJ(k) !== was[i]) ch.push(c.collection); });
+    ch.forEach(touch); if(ks.length) updateSyncUi();
+  }
   async function writeLocal(collection, id, op, data){
     /* seen = اللي كان ظاهر للمستخدم لحظة الحفظ. لو نتيجة رفع أو تعديل زميل دخلوا قبل ما دوره ييجي في الطابور، بنطبّق فرقه هو بس على الأحدث */
-    const k = K(collection, id), seen = view(k), before = pending.get(k), mine = op === "delete" ? null : JSON.parse(JSON.stringify(data));
+    const k = K(collection, id), seen = view(k), mine = op === "delete" ? null : JSON.parse(JSON.stringify(data));
     await locked(async () => {
-      const prev = pending.get(k), s = server.get(k), now = view(k);
+      await syncPend();
+      const prev = pending.get(k), s = server.get(k), now = view(k), clash = [];
       let base = prev ? prev.base : (s ? { version: s.version, data: s.data, deleted: s.deleted } : null), out = mine;
       if(now !== seen && seen){
         if(op === "delete"){ if(now && J(now) !== J(seen)) base = { version: -1, data: seen, deleted: false }; } // اتغيّر بعد ما شافه: flushOne يقرر
-        else if(now) out = merge3(seen, mine, now, []);
-        else if(!prev && before?.op !== "delete"){ conflictsNote.push({ c: collection, id, fields: ["__delRemote"] }); scheduleFlush(300); return; } // زميل حذفه في اللحظة دي
-      }
+        else if(now) out = merge3(seen, mine, now, clash);
+        else { if(!prev) conflictsNote.push({ c: collection, id, fields: ["__delRemote"] }); scheduleFlush(300); return; } // اتحذف في اللحظة دي (من زميل، أو منك قبل ما الحفظ ده ييجي دوره)
+      } else if(!seen && now && op === "set") out = merge3(blankOf(mine), mine, now, clash); // اتعمل من مكان تاني في نفس اللحظة
       const p = { k, collection, id, op, data: out, base, at: new Date().toISOString(), n: genId() };
       /* التعديل يدخل طابور المزامنة بس بعد ما يتحفظ على الجهاز فعلاً — لو الحفظ المحلي فشل، القديم يفضل زي ما هو */
       await idbWrite("pending", st => st.put(p));
       pending.set(k, p);
-      touch(collection);
+      if(clash.length) conflictsNote.push({ c: collection, id, fields: clash });
+      touch(collection); tellTabs("p");
       scheduleFlush(300);
     });
   }
@@ -99,20 +129,35 @@
   const UNION = new Set(["stageLog", "log", "requests", "dateLog", "milestones", "wgPayments", "fiPayments"]);
   /* دمج ثلاثي للقوايم: اللي اتشال من عندك يتشال، اللي اتضاف عندك يتضاف، واللي الزميل ضافه أو شاله يفضل زي ما عمله
      (تعديل دفعة = شيل القديمة + إضافة الجديدة، فمش بتتكرر) */
-  function mergeList(base, mine, theirs){
+  function mergeList(base, mine, theirs, clash){
     const cnt = a => { const m = new Map(); (a || []).forEach(x => { const t = J(x); m.set(t, (m.get(t) || 0) + 1); }); return m; };
-    const B = cnt(base), M = cnt(mine), H = cnt(theirs), rm = new Map(), add = [], seen = new Map();
-    B.forEach((n, t) => { const d = n - (M.get(t) || 0); if(d > 0) rm.set(t, d); });
+    const B = cnt(base), M = cnt(mine), H = cnt(theirs), rm = new Map(), add = [], seen = new Map(), both = [];
+    B.forEach((n, t) => { const d = n - (M.get(t) || 0); if(d > 0) rm.set(t, d); for(let i = Math.min(d, n - (H.get(t) || 0)); i > 0; i--) both.push(JSON.parse(t)); });
     (mine || []).forEach(x => { const t = J(x), u = (seen.get(t) || 0) + 1; seen.set(t, u); if(u > Math.max(B.get(t) || 0, H.get(t) || 0)) add.push(x); });
-    return [...(theirs || []).filter(x => { const t = J(x), r = rm.get(t) || 0; if(r > 0){ rm.set(t, r - 1); return false; } return true; }), ...add];
+    const out = (theirs || []).filter(x => { const t = J(x), r = rm.get(t) || 0; if(r > 0){ rm.set(t, r - 1); return false; } return true; });
+    /* نفس العنصر (دفعة مثلاً) اتعدّل من الطرفين: يفضل عنصر واحد بخاناتك فوق خانات الزميل — مش عنصرين يتجمعوا */
+    const fresh = out.filter(x => !B.has(J(x)));
+    for(const b of both){
+      if(!add.length || !fresh.length) break;
+      const like = x => x && typeof x === "object" && !Array.isArray(x) && b && typeof b === "object" ? Object.keys(b).filter(k => !blank(b[k], k) && J(x[k]) === J(b[k])).length : 0;
+      const top = a => a.reduce((m, x) => like(x) > like(m) ? x : m, a[0]), mi = top(add), th = top(fresh);
+      if(!like(mi) || !like(th)){ clash?.(); continue; }
+      const it = { ...th }; for(const k of new Set([...Object.keys(b), ...Object.keys(mi)])) if(J(mi[k]) !== J(b[k])){ if(J(th[k]) !== J(b[k]) && J(th[k]) !== J(mi[k])) clash?.(); if(k in mi) it[k] = mi[k]; else delete it[k]; }
+      out[out.indexOf(th)] = it; fresh.splice(fresh.indexOf(th), 1); add.splice(add.indexOf(mi), 1);
+    }
+    return [...out, ...add];
   }
+  window.__mergeList = mergeList;
+  /* سجل اتعمل من جهازين من غير ما حد فيهم يشوف التاني: الخانات الفاضية عندك مش «تعديل»، فما تمسحش اللي الزميل كتبه */
+  const blank = (v, k) => v === "" || v == null || v === false || (k === "fiKind" && v === "cash") || (typeof v === "object" && !Object.keys(v).length);
+  const blankOf = window.__blankOf = d => Object.fromEntries(Object.entries(d || {}).filter(([k, v]) => blank(v, k)));
   function merge3(base, mine, theirs, fieldsOut){
     base = base || {}; theirs = theirs || {}; const out = { ...theirs };
     const keys = new Set([...Object.keys(base), ...Object.keys(mine)]);
     for(const k of keys){
       if(J(mine[k]) === J(base[k])) continue;            // انت مغيرتهاش: سيب نسخة السيرفر
       if(J(theirs[k]) !== J(base[k]) && J(theirs[k]) !== J(mine[k])){
-        if(UNION.has(k) && Array.isArray(mine[k]) && Array.isArray(theirs[k])){ out[k] = mergeList(base[k], mine[k], theirs[k]); continue; }
+        if(UNION.has(k) && Array.isArray(mine[k]) && Array.isArray(theirs[k])){ out[k] = mergeList(base[k], mine[k], theirs[k], () => { if(!fieldsOut.includes(k)) fieldsOut.push(k); }); continue; }
         fieldsOut.push(k);
       }
       if(k in mine) out[k] = mine[k]; else delete out[k];
@@ -123,12 +168,14 @@
      عشان ما نفوّتش تعديلات الزملاء اللي حصلت وقت الانقطاع */
   /* نعيد رسم الشاشة بس لو اللي ظاهر للمستخدم اتغيّر فعلاً */
   const seenJ = k => { const v = view(k); return v == null ? "" : J(v); };
-  function applyServerRow(r, fromPull){
-    const k = K(r.collection, r.id), cur = server.get(k);
-    if(cur && cur.version > r.version) return false;
-    const row = { k, collection: r.collection, id: r.id, data: r.data, version: r.version, updated_at: r.updated_at, deleted: !!r.deleted };
-    server.set(k, row);
-    return row;
+  /* الصفوف تتكتب على الجهاز الأول وبعدين تظهر — لو الكتابة فشلت المحاولة الجاية تعيدهم وترسم الشاشة */
+  async function applyRows(rs){
+    const best = new Map();
+    rs.forEach(r => { const k = K(r.collection, r.id), cur = server.get(k), b = best.get(k); if((cur && cur.version > r.version) || (b && b.version > r.version)) return;
+      best.set(k, { k, collection: r.collection, id: r.id, data: r.data, version: r.version, updated_at: r.updated_at, deleted: !!r.deleted }); });
+    if(!best.size) return;
+    await idbWrite("server", st => best.forEach(row => { if(!server.has(row.k)){ st.put(row); return; } const q = st.get(row.k); q.onsuccess = () => { if(!q.result || q.result.version <= row.version) st.put(row); }; }));
+    best.forEach(row => { const cur = server.get(row.k); if(cur && cur.version > row.version) return; const was = seenJ(row.k); server.set(row.k, row); if(seenJ(row.k) !== was) touch(row.collection); });
   }
   /* الجلب بمؤشر وقت (مش إزاحة): الصفوف اللي بتتعدل وقت التنقل بين الصفحات ما بتتخطّاش،
      ولو صفحة كاملة ليها نفس الوقت (تعديل جماعي) بنخلّص الوقت ده بالترتيب الثابت (المجموعة + المعرّف) */
@@ -155,10 +202,8 @@
         cursor = last; strict = true;
       } else { cursor = last; strict = false; }
     }
-    const changed = []; let maxU = lastSync;
-    const shown = new Set();
-    rows.forEach(r => { if(r.updated_at && r.updated_at > maxU) maxU = r.updated_at; const k = K(r.collection, r.id), was = seenJ(k), row = applyServerRow(r, true); if(row){ changed.push(row); if(seenJ(k) !== was) shown.add(r.collection); } });
-    if(changed.length){ await idbWrite("server", st => changed.forEach(x => st.put(x))); shown.forEach(touch); }
+    let maxU = lastSync; rows.forEach(r => { if(r.updated_at && r.updated_at > maxU) maxU = r.updated_at; });
+    await applyRows(rows);
     /* نقطة البداية تتقدم بس بعد ما الصفوف تتكتب على الجهاز */
     lastSync = maxU;
     await idbMetaSet("lastSync:" + uid, lastSync);
@@ -174,35 +219,49 @@
       if(deleted && !cur.deleted && J(cur.data) !== J(p.base.data)){ conflictsNote.push({ c: p.collection, id: p.id, fields: ["__delKept"] }); return { row: { collection: p.collection, id: p.id, ...cur }, skip: true }; }
       if(!deleted && cur.deleted && p.base && !p.base.deleted){ conflictsNote.push({ c: p.collection, id: p.id, fields: ["__delRemote"] }); return { row: { collection: p.collection, id: p.id, ...cur }, skip: true }; }
     }
+    /* السجل اتعمل عندك وعند زميل في نفس الوقت (متابعة نفس المشروع مثلاً): دمج، مش استبدال */
+    if(cur && !p.base && !deleted && !cur.deleted) data = merge3(blankOf(p.data), p.data, cur.data, fields);
     if(deleted && !cur) return { row: null };
     const payload = { data: data ?? (cur ? cur.data : {}), deleted };
     let res;
     if(!cur) res = await sb.from("docs").insert({ collection: p.collection, id: p.id, ...payload }).select("collection,id,data,version,updated_at,deleted").maybeSingle();
     else res = await sb.from("docs").update(payload).eq("collection", p.collection).eq("id", p.id).eq("version", cur.version).select("collection,id,data,version,updated_at,deleted").maybeSingle();
+    if(res.error?.code === "23505" && !cur) return { retry: true };
     if(res.error) throw res.error;
     if(!res.data) return { retry: true };
     if(fields.length) conflictsNote.push({ c: p.collection, id: p.id, fields });
     return { row: res.data };
   }
   async function flush(){
-    if(syncing || !online() || !session) return; syncing = true; updateSyncUi(); let badItem = false;
+    if(syncing || !online() || !session || !loadedLocal || leaving) return;
+    /* نافذة واحدة بس بترفع في نفس الوقت، والباقي بيجيب التحديثات */
+    if(!navigator.locks) return flushRun(true);
+    return navigator.locks.request("mostakhlasat-flush", { ifAvailable: true }, l => { const lead = !!l || ++leadMiss > 5; if(l) leadMiss = 0; return flushRun(lead); });
+  }
+  let leadMiss = 0;
+  const OUT_MSG = "الجلسة انتهت — تعديلاتك محفوظة على الجهاز. حدّث الصفحة وسجّل الدخول";
+  async function flushRun(lead){
+    if(syncing) return; syncing = true; updateSyncUi(); let badItem = false, fin = "";
     try{
-      for(const p0 of [...pending.values()]){
+      /* من غير جلسة صالحة السيرفر بيرفض كل حاجة كأنها «مالكش صلاحية» — ما نبعتش ونسيب التعديلات محفوظة */
+      { const { data, error } = await sb.auth.getSession(); if(error) throw error; if(!data?.session){ session = null; fin = OUT_MSG; return; } setSession(data.session); if(leaving) return; }
+      if(lead) await locked(syncPend); else if(pending.size) scheduleFlush(3000);
+      for(const p0 of lead ? [...pending.values()] : []){
         const p = pending.get(p0.k); if(!p) continue; // أحدث نسخة من التعديل
         let r; try{ r = await flushOne(p); if(r.retry) r = await flushOne(p); }
         catch(e){
-          if(e?.code === "42501" || /row-level security|permission/i.test(e?.message || "")){ pending.delete(p.k); await idbWrite("pending", st => st.delete(p.k)); touch(p.collection); toastSafe("مالكش صلاحية تعديل — اتلغى تعديل على «" + p.id + "»"); continue; }
+          if(e?.code === "42501" || /row-level security|permission/i.test(e?.message || "")){ await locked(async () => { await idbWrite("pending", st => st.delete(p.k)); pending.delete(p.k); }); touch(p.collection); tellTabs("p"); toastSafe("مالكش صلاحية تعديل — اتلغى تعديل على «" + p.id + "»"); continue; }
           if(/^(22|23|54)/.test(e?.code || "")){ badItem = true; continue; } // السيرفر رفض السجل ده بعينه: نكمّل الباقي وهو يفضل منتظر
           throw e;
         }
         if(r.retry) continue;
         const was = seenJ(p.k);
-        const same = (a, b) => a.n && b.n ? a.n === b.n : a.at === b.at;
         await locked(async () => {
-          if(r.row){ const row = applyServerRow(r.row); if(row) await idbWrite("server", st => st.put(row)); }
+          if(r.row) await applyRows([r.row]);
+          await syncPend(); // نافذة تانية ممكن تكون عدّلت نفس السجل وقت الرفع
           const cp = pending.get(p.k); if(!cp) return;
-          if(same(cp, p)){ await idbWrite("pending", st => st.delete(p.k)); pending.delete(p.k); return; }
-          if(!r.row) { cp.base = null; await idbWrite("pending", st => st.put(cp)); return; }
+          if(sameP(cp, p)){ await idbWrite("pending", st => st.delete(p.k)); pending.delete(p.k); return; }
+          if(!r.row){ const q = { ...cp, base: null }; await idbWrite("pending", st => st.put(q)); pending.set(p.k, q); return; }
           /* اتعمل تعديل تاني وقت الرفع */
           const gone = !!r.row.deleted;
           if(r.skip && gone){ await idbWrite("pending", st => st.delete(p.k)); pending.delete(p.k); return; } // زميل حذف السجل: التعديل التاني كمان ما يرجّعوش
@@ -213,6 +272,7 @@
           await idbWrite("pending", st => st.put(q)); pending.set(p.k, q);
         });
         if(seenJ(p.k) !== was) touch(p.collection); else updateSyncUi();
+        tellTabs("p");
       }
       await pull();
       lastErr = badItem ? "فيه تعديل السيرفر رفضه — كلّم مدير البرنامج" : "";
@@ -220,7 +280,7 @@
         let shown = false; try{ shown = typeof window.onSyncConflicts === "function" && window.onSyncConflicts(list) === true; }catch{}
         if(!shown) toastSafe(`اتدمجت تعديلاتك مع تعديلات حد تاني على ${list.length} مستند — راجع الخانات اللي اتعدلت من الطرفين`); }
     }catch(e){ lastErr = online() ? "تعذرت المزامنة، هتتعاد تلقائياً" : ""; }
-    finally{ syncing = false; updateSyncUi(); }
+    finally{ syncing = false; if(fin) lastErr = fin; updateSyncUi(); }
   }
   function scheduleFlush(ms){ clearTimeout(flushTimer); flushTimer = setTimeout(() => flush(), ms); }
   let rtChannel = null;
@@ -228,7 +288,7 @@
     if(rtChannel) return;
     rtChannel = sb.channel("docs-all-" + genId()).on("postgres_changes", { event: "*", schema: "public", table: "docs" }, async p => {
       const r = p.new && p.new.id ? p.new : null; if(!r) return;
-      const k = K(r.collection, r.id), was = seenJ(k), row = applyServerRow(r); if(row){ const diff = seenJ(k) !== was; await idbWrite("server", st => st.put(row)); if(diff) touch(row.collection); }
+      if(!leaving) await applyRows([r]).catch(() => scheduleFlush(2000));
     }).subscribe();
   }
   /* لما النت يرجع: الجلسة بتتجدد الأول وبعدين المزامنة (شوف online تحت) — ودي احتياطي لو التجديد اتأخر */
@@ -293,9 +353,17 @@
     if(!prof){ await sb.auth.signOut(); session = null; showLogin("الحساب ده مش مفعّل في البرنامج. كلّم المدير يضيفك."); return; }
     profile = prof;
     /* تبديل الحساب على نفس الجهاز: البيانات والتعديلات المنتظرة بتاعة الحساب القديم تتمسح بس بعد التأكد من الحساب الجديد */
-    { const owner = await idbMetaGet("owner");
-      if(owner && owner !== uid){ server.clear(); pending.clear(); await idbWrite("server", st => st.clear()); await idbWrite("pending", st => st.clear()); }
-      await idbMetaSet("owner", uid); }
+    try{ await locked(async () => { const owner = await idbMetaGet("owner");
+      if(owner && owner !== uid){
+        /* تعديلات الحساب القديم اللي لسه ما اتبعتتش بتتركن باسمه وترجع له لما يدخل تاني — مش بتتبعت باسم حد غيره ومش بتضيع */
+        const left = await idbAll("pending");
+        if(left.length){ const m = new Map([...((await idbMetaGet("parked:" + owner)) || []), ...left].map(p => [p.k, p])); await idbMetaSet("parked:" + owner, [...m.values()]);
+          setTimeout(() => toastSafe(`على الجهاز ${m.size} تعديل من حساب تاني لسه ما اتبعتش — محفوظ لحد ما صاحبه يدخل`), 2500); }
+        server.clear(); pending.clear(); await idbWrite("server", st => st.clear()); await idbWrite("pending", st => st.clear()); }
+      await idbMetaSet("owner", uid);
+      const mine = await idbMetaGet("parked:" + uid);
+      if(mine?.length){ const have = new Set((await idbAll("pending")).map(p => p.k)); await idbWrite("pending", st => mine.forEach(p => { if(!have.has(p.k)) st.put(p); })); await idbMetaSet("parked:" + uid, []); }
+    }); }catch{ session = null; showLogin("تعذر فتح البيانات المحفوظة على الجهاز. حدّث الصفحة وحاول تاني."); return; }
     document.body.classList.remove("auth-out"); $("#login").hidden = true;
     addAccountButtons();
     await loadLocal();
@@ -309,8 +377,9 @@
     const foot = document.querySelector(".side .foot"); if(foot && !document.getElementById("syncPill")) foot.insertAdjacentHTML("afterbegin", `<div class="syncpill ok" id="syncPill">متزامن</div>`);
     f.insertAdjacentHTML("beforeend", `<button type="button" class="lnk" id="btnInstall" hidden title="تثبيت البرنامج على الجهاز"><svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 19h16"/></svg><span>تثبيت</span></button><button type="button" class="lnk" id="btnPw" title="تغيير كلمة السر"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>كلمة السر</span></button><button type="button" class="lnk" id="btnOut" title="تسجيل الخروج"><svg class="i" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h11"/></svg><span>خروج</span></button>`);
     document.getElementById("btnOut").onclick = async () => {
+      await locked(syncPend).catch(() => {});
       if(pending.size && !confirmOut()) return;
-      await sb.auth.signOut().catch(() => {}); await idbWrite("server", st => st.clear()); await idbWrite("pending", st => st.clear()); location.reload(); };
+      leaving = true; await sb.auth.signOut().catch(() => {}); await idbWrite("server", st => st.clear()); await idbWrite("pending", st => st.clear()); tellTabs("out"); location.reload(); };
     document.getElementById("btnPw").onclick = () => { if(!online()){ toastSafe("تغيير كلمة السر محتاج إنترنت"); return; } $("#pwBox").hidden = false; $("#pwNew").value = ""; $("#pwNew2").value = ""; $("#pwErr").hidden = true; $("#pwNew").focus(); };
     document.getElementById("btnInstall").onclick = async () => { if(!window.__installEvt) return; window.__installEvt.prompt(); await window.__installEvt.userChoice.catch(() => {}); window.__installEvt = null; document.getElementById("btnInstall").hidden = true; };
     if(window.__installEvt) document.getElementById("btnInstall").hidden = false;
@@ -348,9 +417,12 @@
       else if(stored && (r?.timeout || !online() || /fetch|network|retryable|timeout/i.test(`${r?.error?.name||""} ${r?.error?.message||""}`))) enter(stored);
       else showLogin(online() ? "" : "أول دخول محتاج إنترنت.");
     }
-    window.addEventListener("online", () => { sb.auth.getSession().then(({ data }) => { if(data?.session){ session = data.session; if(uid) subscribeRealtime(); scheduleFlush(0); } }).catch(() => {}); });
+    window.addEventListener("online", () => { sb.auth.getSession().then(({ data }) => { if(data?.session){ setSession(data.session); if(uid) subscribeRealtime(); scheduleFlush(0); } }).catch(() => {}); });
   });
-  sb.auth.onAuthStateChange((ev, s) => { if(s) session = s; });
+  sb.auth.onAuthStateChange((ev, s) => {
+    if(s){ const back = loadedLocal && !session; setSession(s); if(back && session){ lastErr = ""; scheduleFlush(300); } }
+    else if(ev === "SIGNED_OUT" && loadedLocal && !leaving){ session = null; lastErr = OUT_MSG; updateSyncUi(); }
+  });
 
   /* ---------- تحديثات البرنامج نفسه ---------- */
   if("serviceWorker" in navigator && location.protocol !== "file:"){

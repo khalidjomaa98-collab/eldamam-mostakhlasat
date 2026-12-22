@@ -3517,6 +3517,9 @@ const amtParse = x => { const m=String(x??"").trim().replace(/[٠-٩]/g,d=>"٠١
 const num = v => { if (typeof v === "number") return isFinite(v)?v:0; const n = parseFloat(String(v ?? "").replace(/[,٬\s]/g,"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".")); return isFinite(n) ? n : 0; };
 const has = v => v !== "" && v !== null && v !== undefined;
 const r2 = v => Math.round(num(v)*100)/100;
+/* مبلغ مكتوب في خانة: «50ك» = 50,000 */
+const amtVal = v => { const a=typeof v==="string"?amtParse(v):null; return a!=null ? a : num(v); };
+const isNumTxt = x => /^-?\d*\.?\d+$/.test(String(x).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".").replace(/[,٬\s%]/g,"").replace(/\.$/,""));
 const fmt = v => (Math.round(num(v))||0).toLocaleString("en-US"); /* ||0: من غير «-0» */
 const money = v => `<span class="num">${fmt(v)}</span>`;
 const pctTxt = v => v==null ? "—" : (Math.round(v*1000)/10).toLocaleString("en-US")+"%";
@@ -3549,17 +3552,25 @@ function certSeq(v){ const c=qNorm(v.certNo||""); if(!c) return null;
   for(const w of c.split(" ")) if(ORD_W[w]) return ORD_W[w];
   return null; }
 /* مفتاح ترتيب واحد لكل مستخلص (علشان الترتيب ما يلفّش في حلقة): الرقم لو مفهوم، ولو مش مفهوم ييجي بعد آخر مستخلص مرقّم اتسجل قبله على نفس العقد */
-function seqKey(v){ const n=certSeq(v); if(n!=null) return n;
-  let b=null; for(const x of state.invoices){ if(x.projectId!==v.projectId || x.id===v.id || !isWork(x.type) || num(x.order)>=num(v.order)) continue; const k=certSeq(x); if(k!=null && (!b || num(x.order)>num(b.o))) b={o:x.order,k}; }
+function seqKeyIn(v, list){ const n=certSeq(v); if(n!=null) return n;
+  let b=null; for(const o of list){ const x=o.x; if(o.n==null || x.id===v.id || num(x.order)>=num(v.order)) continue; if(!b || num(x.order)>num(b.o)) b={o:x.order,k:o.n}; }
   return b ? b.k+0.5 : 0.5; }
+/* السرعة: مستخلصات الأعمال لكل عقد ومفاتيح ترتيبها بتتحسب مرة واحدة لكل نسخة من البيانات، مش مع كل مقارنة */
+let seqC={src:null,len:-1};
+function seqOf(pid){
+  if(seqC.src!==state.invoices || seqC.len!==state.invoices.length){ seqC={src:state.invoices,len:state.invoices.length,by:new Map(),key:new Map()};
+    for(const x of state.invoices) if(isWork(x.type)){ const l=seqC.by.get(x.projectId); const o={x,n:certSeq(x)}; if(l) l.push(o); else seqC.by.set(x.projectId,[o]); }
+    for(const l of seqC.by.values()) for(const o of l){ o.k=seqKeyIn(o.x,l); seqC.key.set(o.x,o.k); } }
+  return seqC.by.get(pid)||[]; }
+function seqKey(v){ const l=seqOf(v.projectId), k=seqC.key.get(v); return k!==undefined ? k : seqKeyIn(v,l); }
 const seqCmp = (a,b) => (seqKey(a)-seqKey(b)) || (num(a.order)-num(b.order));
 function prevWork(v){
-  let best=null;
-  for (const x of state.invoices){
-    if (x.projectId!==v.projectId || x.id===v.id || !isWork(x.type) || !has(x.gross)) continue;
-    if (seqCmp(x,v) < 0 && (!best || seqCmp(x,best) > 0)) best = x;
+  const l=seqOf(v.projectId), kv=seqKey(v), ov=num(v.order); let best=null;
+  for (const o of l){ const x=o.x;
+    if (x.id===v.id || !has(x.gross)) continue;
+    if (((o.k-kv) || (num(x.order)-ov)) < 0 && (!best || ((o.k-best.k) || (num(x.order)-num(best.x.order))) > 0)) best = o;
   }
-  return best;
+  return best ? best.x : null;
 }
 const calcInv = v => calc(v);
 function calc(v){
@@ -3634,7 +3645,7 @@ function dedCompute(o){
   return {L, G, X, total, bank, rnd, pct: G ? bank/G : 0, neg};
 }
 /* نتيجة تنفع تتكتب لوحدها في «المتوقع للبنك»: مفيش بند بالسالب والصافي نفسه أكبر من صفر */
-const dedOk = r => !!r && !r.miss && !r.err && !r.neg?.length && r.bank>0;
+const dedOk = r => !!r && !r.miss && !r.err && !r.neg?.length && r.bank>0 && !r.rest?.err && !r.rest?.neg?.length; /* والجزء المؤجل كمان لو فيه */
 /* حساب المستخلص من بياناته وإعدادات عقده — null لو ناقص حاجة */
 function dedForInv(v, over){
   if(!v || !isWork(v.type)) return null;
@@ -3784,7 +3795,7 @@ function renderHome(){
   $("#hTrend").innerHTML = `<div class="tr-ch">${mv.map(x=>`<button type="button" class="tr-c ${x.m===m0?"cur":""}" data-gotab="paylog" title="${AR[+x.m.slice(5)-1]} ${x.m.slice(0,4)}: ${fmt(x.val)} (${x.n} مستخلص)"><span class="tr-v">${x.val?(x.val>=1e7?Math.round(x.val/1e6):(x.val/1e6).toFixed(1)):""}</span><i style="height:${Math.max(x.val?4:0,Math.round(x.val/mx*100))}%"></i><span class="tr-m">${AR[+x.m.slice(5)-1].slice(0,3)}</span></button>`).join("")}</div>
     <p class="hint" style="margin:8px 0 0">${(()=>{ const noDate=paid.filter(([v])=>!isD(v.paidDate)).length; return noDate?`${noDate} مستخلص مصروف من غير تاريخ صرف مش محسوبين هنا.`:"محسوب بتاريخ الصرف."; })()} الأرقام فوق الأعمدة بالمليون.</p>`;
   // الفلوس فين
-  const stages=[...(cfg.stages||[]),"غير محدد"];
+  const stages=[...allStages(),"غير محدد"];
   const byStage=stages.map(st=>{ const r=un.filter(([v,k])=>k.stage===st); return {label:st,value:sum(r,([v,k])=>k.net),count:r.length,color:stageColor(st),dot:stageColor(st),act:`data-go-stage="${esc(st)}"`}; }).filter(r=>r.count).sort((a,b)=>b.value-a.value);
   const ns=un.filter(([v,k])=>k.stage==="—"); if(ns.length) byStage.push({label:"جهات بدون مراحل",value:sum(ns,([v,k])=>k.net),count:ns.length,color:"var(--faint)",dot:"var(--faint)",act:'data-go-stage="—"'});
   $("#hStage").innerHTML = byStage.length ? hbars(byStage) : emptyBox("تم صرف كل المستخلصات");
@@ -3854,7 +3865,7 @@ function clearSel(){
   renderBulk();
 }
 function selectAllVisible(){
-  const view = $("#v-"+state.tab); if(!view) return;
+  const view = $("#v-"+state.tab); if(!view) return; showRows(1e9); /* الصفوف اللي لسه ما ظهرتش من المعروض برضه */
   const usePsel = state.tab==="proj";
   if(usePsel){ state.sel.clear(); view.querySelectorAll("input[data-psel]").forEach(c=>{ c.checked=true; c.closest("tr,.pc2")?.classList.add("picked"); state.psel.add(c.dataset.psel); }); }
   else { state.psel.clear(); view.querySelectorAll("input[data-sel]").forEach(c=>{ if(!c.offsetParent) return; c.checked=true; c.closest("tr,.ivc")?.classList.add("picked"); state.sel.add(c.dataset.sel); }); }
@@ -3926,7 +3937,7 @@ const skelKpis = n => Array.from({length:n},()=>`<div class="kpi"><span class="s
 const skelRows = n => `<div class="skel-rows">${Array.from({length:n},(_,i)=>`<span class="skel" style="width:${92-i*9}%"></span>`).join("")}</div>`;
 window.toast = (...a) => toast(...a);
 /* لما تعديلين على نفس المستند يتدمجوا بعد الأوفلاين: نقول أنهي مستند وأنهي خانات، ويتسجل في سجل النشاط */
-const FLD_AR={__delKept:"الحذف اتلغى — زميل عدّل السجل بعد ما فتحته",__delRemote:"السجل اتحذف من زميل — تعديلك ما اتحفظش",stage:"المكان",stageDate:"تاريخ المكان",paid:"الصرف",paidDate:"تاريخ الصرف",gross:"الإجمالي",net:"الصافي",certNo:"رقم المستخلص",date:"التاريخ",insStatus:"التأمينات",mpStatus:"شهادة القوة العاملة",mpEstimate:"تقدير القوة العاملة",mpPaidDate:"تاريخ سداد القوة العاملة",mpNote:"ملاحظات القوة العاملة",note:"الملاحظات",notes:"الملاحظات",status:"الحالة",name:"الاسم",contractNo:"رقم العقد",showSat:"كشف المتابعة",showMp:"كشف القوة العاملة"};
+const FLD_AR={__delKept:"الحذف اتلغى — زميل عدّل السجل بعد ما فتحته",__delRemote:"السجل اتحذف من زميل — تعديلك ما اتحفظش",stage:"المكان",stageDate:"تاريخ المكان",paid:"الصرف",paidDate:"تاريخ الصرف",gross:"الإجمالي",net:"الصافي",certNo:"رقم المستخلص",date:"التاريخ",insStatus:"التأمينات",mpStatus:"شهادة القوة العاملة",mpEstimate:"تقدير القوة العاملة",mpPaidDate:"تاريخ سداد القوة العاملة",mpNote:"ملاحظات القوة العاملة",wgPayments:"دفعات ضمان الأعمال",fiPayments:"دفعات التأمين النهائي",requests:"أرقام الطلبات",milestones:"مراحل المشروع",note:"الملاحظات",notes:"الملاحظات",status:"الحالة",name:"الاسم",contractNo:"رقم العقد",showSat:"كشف المتابعة",showMp:"كشف القوة العاملة"};
 window.onSyncConflicts = list0 => {
   const list = list0.map(x=>({...x, fields:(x.fields||[]).filter(f=>!/^updated(At|By)$/.test(f))})).filter(x=>x.fields.length); if(!list.length) return true;
   const COL={invoices:"مستخلص",projects:"مشروع",insurance:"ملف تأمينات",closeout:"ما بعد الختامي",matan:"تحليل خامات",config:"الإعدادات"};
@@ -3961,7 +3972,7 @@ async function doUndo(list){
     if(after===undefined || cur===undefined){ if(x.prev===null) await x.ref.delete(); else await x.ref.set(x.prev); continue; }
     if(x.prev===null){ if(cur && S(stripId(cur))===S(stripId(after||{}))) await x.ref.delete(); else if(cur) kept.push(x); continue; }
     if(cur===null && after!==null){ kept.push(x); continue; } /* زميل حذف السجل بعدك: التراجع ما يرجّعوش من غير ما تقرر */
-    if(after===null){ await x.ref.set(x.prev); continue; }
+    if(after===null){ if(cur) kept.push(x); else await x.ref.set(x.prev); continue; } /* الحذف اتلغى لأن زميل عدّله: نسخته تفضل */
     const prev=stripId(x.prev), aft=stripId(after), out=stripId(cur); let other=false;
     for(const k of new Set([...Object.keys(prev),...Object.keys(aft)])){ if(/^updated(At|By)$/.test(k) || S(prev[k])===S(aft[k])) continue;
       if(S(out[k])===S(aft[k])){ if(k in prev) out[k]=prev[k]; else delete out[k]; } else other=true; }
@@ -3969,7 +3980,11 @@ async function doUndo(list){
     await x.ref.set({...out, updatedAt:new Date().toISOString(), updatedBy:myId||""}); } }
   catch{ toast("تعذر التراجع. تحقق من الاتصال وأعد المحاولة."); return; }
   toast(kept.length ? "اترجعت البيانات — والخانات اللي حد عدّلها بعدك فضلت بتعديله" : "اترجعت البيانات زي ما كانت قبل آخر حفظ", {err:false});
-  for(const x of list) if(x.ref.collection==="invoices") try{ await refreshAutoBank((x.prev||x.after||{}).projectId, x.ref.id); }catch{}
+  /* المتوقع للبنك المحسوب بيتبع اللي رجع: المستخلصات وبيانات العقد ونسب الخصم */
+  try{ for(const x of list){ const c=x.ref.collection;
+    if(c==="invoices") for(const id of uniq([x.prev?.projectId, x.after?.projectId])) await refreshAutoBank(id, "");
+    else if(c==="projects") await refreshAutoBank(x.ref.id, "");
+    else if(c==="config") await refreshAllAutoBank(); } }catch{}
   const inv=list.find(x=>x.ref.collection==="invoices"), pr=list.find(x=>x.ref.collection==="projects");
   logAct("تراجع عن آخر تعديل (رجّع البيانات زي ما كانت)", inv?.ref.id||"", (inv?.prev||{}).projectId||pr?.ref.id||"");
 }
@@ -3980,7 +3995,7 @@ const fillSel = (id, list, all, lab, value) => { const el=$(id), cur=value!==und
 
 /* ---------- العرض ---------- */
 function render(){
-  memo.clear();
+  memo.clear(); drawnDay=today();
   $("#brandSub").textContent = (state.cfg.title||"").replace(/^كشف متابعة المستخلصات الجارية\s*[–-]?\s*/,"") || "كشف المتابعة";
   $("#footDate").textContent = `آخر تحديث ${dmy(today())}`;
   ["home","sat","act","dq","moves","paylog","rem","inv","proj","ins","co","mp","mat"].forEach(t => { $("#v-"+t).hidden = state.tab!==t; });
@@ -4009,7 +4024,10 @@ function render(){
   if(state.tab!==drawnTab){ drawnTab=state.tab; lazyRows(); }
 }
 /* السرعة: أول ما تفتح صفحة جدولها كبير، الصفوف الأولى بتظهر فوراً والباقي وراها على طول في كام دفعة */
-let drawnTab="", lzRows=[];
+let drawnTab="", lzRows=[], drawnDay="";
+/* الأيام والتنبيهات بتتحسب من تاريخ النهارده: لو الشاشة مفتوحة واليوم اتغيّر نرسمها من جديد */
+const dayTick = () => { if(drawnDay && drawnDay!==today()) render(); };
+setInterval(dayTick, 60000); document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) dayTick(); });
 function showRows(n){ lzRows.splice(0,n).forEach(x=>x.classList.remove("lz")); }
 function lazyRows(){
   showRows(1e9); if(innerWidth<=820 || !state.loaded.i) return;
@@ -4023,7 +4041,9 @@ const deptOrder = () => [...(state.cfg.depts||[]).map(d=>d.name), "غير محد
 /* أماكن فرعية: «الإدارة (تموين)» و«الإدارة (ميزانية)» تابعين لـ«الإدارة» */
 const stageSplit = st => { const m=/^(.+?)\s*\((.+)\)\s*$/.exec(st||""); return m && (state.cfg.stages||[]).includes(m[1].trim()) ? {parent:m[1].trim(), sub:m[2].trim()} : null; };
 const stageParent = st => stageSplit(st)?.parent || "";
-const stageOrder = () => [...(state.cfg.stages||[]), "غير محدد", "—"];
+/* أماكن الإعدادات + أي مكان لسه عليه مستخلصات واتشال أو اتغيّر اسمه في الإعدادات (علشان ما يقعش من الكشوف والإجماليات) */
+const allStages = (vs=state.invoices) => uniq([...(state.cfg.stages||[]), ...vs.map(v=>v.stage && v.paid!=="نعم" && deptHasStages(proj(v.projectId)?.dept) ? v.stage : "")]);
+const stageOrder = () => [...allStages(), "غير محدد", "—"];
 const qNorm = x => String(x??"").toLowerCase().replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/(\d)[,٬](?=\d)/g,"$1").replace(/[أإآ]/g,"ا").replace(/ة/g,"ه").replace(/ى/g,"ي").replace(/[\s\/\\\-_.]+/g," ").trim();
 /* المبالغ اللي ممكن تتدوّر بيها: الإجمالي، قيمة المستخلص، الخامات، بعد خصم الخامات، المتوقع للبنك */
 const invAmts = (v,k) => [["الإجمالي",v.gross],["قيمة المستخلص",k.net],["الخامات",k.mat],["بعد خصم الخامات",k.afterMat],["المتوقع للبنك",v.bankExpected]].filter(([,x])=>has(x)&&num(x));
@@ -4106,7 +4126,7 @@ function renderSat(){
   $("#satTitle").textContent = cfg.title || "كشف المتابعة";
   $("#satSub").textContent = `تحديث بتاريخ ${dmy(today())}`;
   fillSel("#sDept", uniq([...(cfg.depts||[]).map(d=>d.name), ...state.projects.map(p=>p.dept)]), "الكل", null, f.dept);
-  fillSel("#sStage", [...(cfg.stages||[]),"غير محدد"], "الكل", null, f.stage);
+  fillSel("#sStage", [...allStages(),"غير محدد"], "الكل", null, f.stage);
   fillSel("#sCompany", uniq([...(cfg.companies||[]), ...state.projects.map(p=>p.company)]), "الكل", coShort, f.company);
   fillSel("#sLoc", uniq(state.projects.map(p=>p.location)).sort((a,b)=>a.localeCompare(b,"ar")), "الكل", null, f.loc);
   $("#sType").innerHTML = `<option value="">الكل</option><option value="__ret">الردود فقط</option>` + opts(cfg.types||[], ""); $("#sType").value=f.type; $("#sType").classList.toggle("on",!!f.type);
@@ -4139,7 +4159,7 @@ function renderSat(){
   { const nReady=base.filter(([v])=>v.readyPay==="نعم"&&v.paid!=="نعم").length;
     const fs=f.stage; f.stage=""; const allSt=satBase(true).map(v=>[v,calc(v)]); f.stage=fs;
     const cnt=st=>allSt.filter(([v,k])=>k.stage===st||stageParent(k.stage)===st).length;
-    const stl=[...(cfg.stages||[]).filter(st=>!stageParent(st)),"غير محدد"].filter(st=>cnt(st)||msHas(f.stage,st));
+    const stl=[...allStages().filter(st=>!stageParent(st)),"غير محدد"].filter(st=>cnt(st)||msHas(f.stage,st));
     const tb=(st,n,t)=>`<button type="button" class="qtab" role="tab" data-qst="${esc(st)}" aria-selected="${st===""?!f.stage:msHas(f.stage,st)}">${st?`<i class="qdot" style="background:${stageColor(st)}"></i>`:""}${esc(t)}<b class="num">${n}</b></button>`;
     const at=(key,n,t)=>`<option value="${key}" ${(f.alert||"")===key?"selected":""}>${esc(t)}${key?` (${n})`:""}</option>`;
     $("#satTabs").innerHTML = tb("",allSt.length,"كل الأماكن") + stl.map(st=>tb(st,cnt(st),st)).join("")
@@ -4148,7 +4168,7 @@ function renderSat(){
 
   // pipeline
   { const fs=f.stage; f.stage=""; const all=satBase(true).map(v=>[v,calc(v)]); f.stage=fs;
-    const steps=[...(cfg.stages||[])]; if(all.some(([v,k])=>k.stage==="غير محدد")) steps.push("غير محدد"); if(all.some(([v,k])=>k.stage==="—")) steps.push("—");
+    const steps=allStages(); if(all.some(([v,k])=>k.stage==="غير محدد")) steps.push("غير محدد"); if(all.some(([v,k])=>k.stage==="—")) steps.push("—");
     const T = Math.max(1, sum(all,([v,k])=>k.net));
     const inSt = st => all.filter(([v,k])=>k.stage===st || stageParent(k.stage)===st);
     const full = steps.filter(st=>!stageParent(st) && (inSt(st).length || msHas(f.stage,st))), empty = steps.filter(st=>!stageParent(st) && !full.includes(st));
@@ -4161,7 +4181,7 @@ function renderSat(){
     $("#satPipeE").textContent = empty.length ? `لا توجد مستخلصات حاليًا في: ${empty.join("، ")}` : "";
     $("#mxWrap").hidden=!state.mxOpen; $("#mxToggle").setAttribute("aria-expanded", String(state.mxOpen)); $("#mxToggle").textContent = state.mxOpen?"إخفاء الجدول":"جدول الإدارة × المكان"; }
   // heatmap
-  const stages = [...(cfg.stages||[]), "غير محدد"];
+  const stages = [...allStages(), "غير محدد"];
   const ds = uniq([...deptOrder(), ...base.map(([v,k])=>k.dept)]).filter(d=>base.some(([v,k])=>k.dept===d));
   const usedStages = stages.filter(s=>base.some(([v,k])=>k.stage===s));
   const hasNoStage = ds.some(d=>!deptHasStages(d));
@@ -4265,7 +4285,7 @@ function renderInv(){
   fillSel("#iCompany", uniq([...(cfg.companies||[]), ...state.projects.map(p=>p.company)]), "الكل", coShort);
   fillSel("#iDept", uniq([...(cfg.depts||[]).map(d=>d.name), ...state.projects.map(p=>p.dept)]), "الكل");
   fillSel("#iType", cfg.types||[], "الكل");
-  fillSel("#iStage", [...(cfg.stages||[]),"غير محدد","—"], "الكل", x=>x==="—"?"جهات بدون مراحل":x);
+  fillSel("#iStage", [...allStages(),"غير محدد","—"], "الكل", x=>x==="—"?"جهات بدون مراحل":x);
   const grp = $("#iGroup").value || "project", byP = grp==="project";
   const dir = state.invNew ? -1 : 1, byOrd = (a,b) => (num(a.order)-num(b.order))*dir;
   $("#invOrd").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed", String((b.dataset.v==="new")===state.invNew)));
@@ -4665,8 +4685,10 @@ function openDlg({title, sub, body, foot, onSubmit, onMount, remake, key, tabs})
   form.onsubmit = async e => { e.preventDefault(); if(busy) return;
     { const bd=[...form.querySelectorAll(".dtxt.bad")].find(x=>!x.disabled && x.closest(".f")); /* تاريخ مكتوب غلط (زي 31/02) يوقف الحفظ بدل ما يتحفظ التاريخ القديم */
       if(bd){ const tb=bd.closest("[data-tab]")?.dataset.tab; if(tb) form._showTab?.(tb); bd.focus(); toast(`التاريخ في «${(bd.closest(".f")?.querySelector("label")?.textContent||"").trim()}» مش صحيح — صحّحه أو امسحه`,{err:true}); return; } }
-    { const bn=[...form.querySelectorAll("input[data-numf], #vRaise, #mEst")].find(x=>!x.disabled && x.closest(".f") && String(x.value).trim() && amtParse(x.value)==null && !/^-?\d*\.?\d+$/.test(String(x.value).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫",".").replace(/[,٬\s%]/g,"").replace(/\.$/,""))); /* «12abc» كانت بتتحفظ 12 */
+    { const bn=[...form.querySelectorAll("input[data-numf], #vRaise, #mEst")].find(x=>!x.disabled && x.closest(".f") && String(x.value).trim() && amtParse(x.value)==null && !isNumTxt(x.value)); /* «12abc» كانت بتتحفظ 12 */
       if(bn){ const tb=bn.closest("[data-tab]")?.dataset.tab; if(tb) form._showTab?.(tb); bn.closest(".f")?._lkUnlock?.(); bn.focus(); toast(`«${bn.value}» مش رقم صحيح — صحّح الخانة قبل الحفظ`,{err:true}); return; } }
+    { const bc=[...form.querySelectorAll('[data-pf="amount"],[data-mf="qty"],[data-mf="price"]')].find(x=>{ const t=String(x.value).trim(); if(!t || x.disabled) return false; const pay=x.dataset.pf; return !(isNumTxt(t) || (pay && amtParse(t)!=null)) || (pay && amtVal(t)<0); }); /* خانات الجداول (التحصيل والخامات) */
+      if(bc){ const tb=bc.closest("[data-tab]")?.dataset.tab; if(tb) form._showTab?.(tb); bc.focus(); toast(`«${bc.value}» مش ${bc.dataset.pf?"مبلغ":"رقم"} صحيح — صحّح الخانة قبل الحفظ`,{err:true}); return; } }
     busy=true; const sb=[...form.querySelectorAll('button[type="submit"]')]; sb.forEach(b=>b.disabled=true);
     const cap=undoCap={list:[]}, t0=Date.now();
     try{ await onSubmit?.(e); } finally{ if(undoCap===cap) undoCap=null; busy=false; sb.forEach(b=>{ if(b.isConnected) b.disabled=false; }); }
@@ -4822,13 +4844,11 @@ function rebase(list, id, orig, data){
   /* خانة اتشالت من النسخة اللي بنحفظها (ومحدش غيّرها بعدنا) تتشال من الناتج كمان */
   for(const k of Object.keys(o)){ if(!(k in data) && S(L[k])===S(o[k])) delete out[k]; }
   /* القوايم: دمج ثلاثي — اللي إحنا شلناه يتشال، واللي ضفناه يتضاف، واللي الزميل ضافه يفضل (تعديل دفعة = شيل القديمة + إضافة الجديدة) */
+  const clash=new Set();
   for(const k of ["log","stageLog","dateLog","requests","milestones","wgPayments","fiPayments"]){
-    if(Array.isArray(data[k]) && Array.isArray(L[k]) && S(data[k])!==S(o[k]) && S(L[k])!==S(o[k])){
-      const cnt=a=>{ const m=new Map(); (a||[]).forEach(x=>{ const t=S(x); m.set(t,(m.get(t)||0)+1); }); return m; };
-      const O=cnt(o[k]), Dm=cnt(data[k]), rm=new Map(), add=[];
-      O.forEach((n,t)=>{ const d=n-(Dm.get(t)||0); if(d>0) rm.set(t,d); });
-      const Lm=cnt(L[k]), seenD=new Map(); data[k].forEach(x=>{ const t=S(x); const u=(seenD.get(t)||0)+1; seenD.set(t,u); if(u>Math.max(O.get(t)||0, Lm.get(t)||0)) add.push(x); }); /* نفس العنصر اتضاف من الناحيتين = مرة واحدة */
-      out[k]=[...L[k].filter(x=>{ const t=S(x), r=rm.get(t)||0; if(r>0){ rm.set(t,r-1); return false; } return true; }), ...add]; } }
+    if(Array.isArray(data[k]) && Array.isArray(L[k]) && S(data[k])!==S(o[k]) && S(L[k])!==S(o[k])) out[k]=window.__mergeList(o[k], data[k], L[k], ()=>clash.add(k)); }
+  /* نفس الدفعة اتعدّلت منك ومن زميل: فضلت دفعة واحدة، وبنقول علشان تتراجع */
+  if(clash.size){ const c=({closeout:list===state.closeout,invoices:list===state.invoices,insurance:list===state.ins,projects:list===state.projects}), cn=Object.keys(c).find(q=>c[q]); setTimeout(()=>window.onSyncConflicts([{c:cn||"",id,fields:[...clash]}]),3000); }
   return out;
 }
 /* لما شهادة القوة العاملة أو التأمينات تطلع: الحالة تتحدث لوحدها، والوضع الحالي «تم الانتهاء»، والقديم يتحفظ عشان «رجوع للجارية» */
@@ -4867,10 +4887,12 @@ async function save(ref, data){
   const prev0 = ref.peek ? ref.peek() : null; data = autoClose(ref.collection, data, prev0);
   /* ملفات التأمينات: تاريخ دخول الحالة الحالية (عشان «بقاله كام يوم في الحالة دي») */
   if(ref.collection==="insurance" && data && (data.status||"")!==(prev0?.status||"")) data = {...data, statusDate:today(), statusFrom:prev0?.status||""};
+  /* «المتوقع للبنك» المحسوب لوحده بيتراجع مع كل حفظ للمستخلص نفسه، من أي مكان (التحديد الجماعي، ملف التأمينات، النقل…) */
+  if(ref.collection==="invoices" && data?.bankAuto && data.paid!=="نعم"){ const nb=autoBankOf(data, ref.id); if(nb!=null && String(nb)!==String(data.bankExpected??"")) data={...data, bankExpected:nb}; }
   const cap=undoCap; undoAdd(cap, ref);
-  try { await ref.set(data); try{ await syncLinked(ref.collection, ref.id, data, prev0); }catch{} try{ if(ref.collection==="invoices") await refreshAutoBank(data?.projectId, ref.id);
+  try { await ref.set(data); try{ await syncLinked(ref.collection, ref.id, data, prev0); }catch{} try{ if(ref.collection==="invoices") { for(const id of uniq([data?.projectId, prev0?.projectId])) await refreshAutoBank(id, ref.id); }
       else if(ref.collection==="projects") await refreshAutoBank(ref.id, "");
-      else if(ref.collection==="config" && JSON.stringify(prev0?.ded||{})!==JSON.stringify(data?.ded||{})) for(const id of uniq(state.invoices.filter(x=>x.bankAuto&&x.paid!=="نعم").map(x=>x.projectId))) await refreshAutoBank(id, ""); }catch{} return true; }
+      else if(ref.collection==="config" && JSON.stringify(prev0?.ded||{})!==JSON.stringify(data?.ded||{})) await refreshAllAutoBank(); }catch{} return true; }
   catch(e){ if(cap) cap.fail=true;
     if(e?.code==="invalid_argument"){ state.canWrite=false; render(); toast("لا تملك صلاحية التعديل على هذه البيانات."); }
     else if(e?.code==="quota_exceeded") toast("امتلأت مساحة التخزين.");
@@ -4879,14 +4901,19 @@ async function save(ref, data){
   }
 }
 /* «المتوقع للبنك» المحسوب لوحده (bankAuto) في باقي مستخلصات العقد اللي لسه ما اتصرفتش: يتحدّث لو المستخلص السابق أو الخامات اتغيرت */
+const refreshAllAutoBank = async () => { for(const id of uniq(state.invoices.filter(x=>x.bankAuto&&x.paid!=="نعم").map(x=>x.projectId))) await refreshAutoBank(id, ""); };
+/* القيمة المحسوبة لمستخلص، أو "" لو الحسبة مش صالحة أو ناقصها بيانات — null لو المستخلص مش بيتحسب أصلاً */
+const autoBankOf = (data, id) => { const r=dedForInv({...data, id, _draft:true}); return !r ? null : dedOk(r) ? r.bank : ""; };
 async function refreshAutoBank(pid, exceptId){
   if(!pid || !state.canWrite) return; memo.clear();
-  for(const x of state.invoices.filter(y=>y.projectId===pid && y.id!==exceptId && y.bankAuto && y.paid!=="نعم" && isWork(y.type))){
-    const r=dedForInv(x); if(!r || r.miss) continue;
-    const nb = dedOk(r) ? r.bank : ""; if(String(nb)===String(x.bankExpected??"")) continue; /* الحسبة بقت مش صالحة: المحسوب القديم يتشال بدل ما يفضل غلط */
+  for(const {id} of state.invoices.filter(y=>y.projectId===pid && y.id!==exceptId && y.bankAuto && y.paid!=="نعم" && isWork(y.type))){
+    /* بنقرا أحدث نسخة قبل كل حفظ: ممكن زميل يكون حذفه أو صرفه أو عدّله وإحنا بنحفظ اللي قبله */
+    const ref=db.collection("invoices").doc(id), x=ref.peek ? ref.peek() : state.invoices.find(y=>y.id===id);
+    if(!x || x.projectId!==pid || !x.bankAuto || x.paid==="نعم") continue;
+    const nb=autoBankOf(x, id); if(nb==null || String(nb)===String(x.bankExpected??"")) continue; /* الحسبة بقت مش صالحة: المحسوب القديم يتشال بدل ما يفضل غلط */
     const old=x.bankExpected;
-    await db.collection("invoices").doc(x.id).set({...stripId(x), bankExpected:nb, updatedAt:new Date().toISOString(), updatedBy:myId||""});
-    logAct(`حدّث «المتوقع للبنك» المحسوب لـ ${certLabel(x)} · ${pName(proj(pid),true)} بعد تعديل على العقد — ${has(old)&&old!==""?fmt(old):"فاضي"} ← ${nb===""?"فاضي (الحسبة مش صالحة)":fmt(nb)}`, x.id, pid);
+    await ref.set({...stripId(x), bankExpected:nb, updatedAt:new Date().toISOString(), updatedBy:myId||""});
+    logAct(`حدّث «المتوقع للبنك» المحسوب لـ ${certLabel(x)} · ${pName(proj(pid),true)} بعد تعديل على العقد — ${has(old)&&old!==""?fmt(old):"فاضي"} ← ${nb===""?"فاضي (الحسبة مش صالحة)":fmt(nb)}`, id, pid);
   }
 }
 function confirmBtn(btn, label, onYes){
@@ -5055,6 +5082,7 @@ function invDialog(v, projectId){
         mpPayReady:form.querySelector("#vMpReady").checked, mpPaidDate:val("vMpPaid"), mpNote:val("vMpNote").trim(), updatedAt:new Date().toISOString()});
       if(data.paidDate && data.paidDate>today()){ toast("تاريخ الصرف في المستقبل"); form._showTab?.("pay"); form.querySelector("#vPaidDate").focus(); return; }
       if(data.mpPaidDate && data.mpPaidDate>today()){ toast("تاريخ سداد القوة العاملة في المستقبل"); form._showTab?.("mp"); form.querySelector("#vMpPaid").focus(); return; }
+      if(num(data.bankExpected)<0){ toast("«المتوقع تحويله للبنك» ما ينفعش يكون بالسالب — صحّحه أو سيبه فاضي",{err:true}); form._showTab?.("pay"); form.querySelector("#vBank").focus(); return; }
       // ملف التأمينات: نجهز التعديلات قبل الحفظ
       let fData=null;
       if(insF){ const fn=val("vfNote").trim(); /* لنسخة الحفظ بس — علشان ما تتكررش لو الحفظ اترفض */
@@ -5081,7 +5109,7 @@ function invDialog(v, projectId){
         const r=dedForInv({...data, id:d.id, _draft:true});
         const ok = dedOk(r);
         if(ok && (data.paid!=="نعم" || !v) && (!has(data.bankExpected) || data.bankExpected==="" || st.bankAuto)){ if(String(data.bankExpected)!==String(r.bank)) toast(`المتوقع للبنك اتحسب لوحده: ${fmt(r.bank)}`); data.bankExpected=r.bank; data.bankAuto=true; }
-        else if(st.bankAuto && data.paid!=="نعم" && r && !r.miss && !ok){ data.bankExpected=""; data.bankAuto=true; toast("«المتوقع للبنك» اتساب فاضي: الحسبة طالعة بالسالب أو مش صالحة — راجع الخامات و«فرق مصرح بصرفه»",{err:true}); }
+        else if(st.bankAuto && data.paid!=="نعم" && r && !ok){ data.bankExpected=""; data.bankAuto=true; toast(r.miss?`«المتوقع للبنك» اتساب فاضي: ناقص ${r.miss}`:"«المتوقع للبنك» اتساب فاضي: الحسبة طالعة بالسالب أو مش صالحة — راجع الخامات و«فرق مصرح بصرفه»",{err:true}); }
         else data.bankAuto = !!(st.bankAuto && ok && String(data.bankExpected)===String(r.bank)); }
       const dup = state.invoices.find(x=>x.id!==v?.id && x.projectId===p.id && (x.certNo||"").trim()===data.certNo && (x.type||"مستخلص أعمال")===data.type);
       if(dup){ toast(`المستخلص «${certLabel(data)}» مسجل من قبل على نفس العقد`); return; }
@@ -5197,7 +5225,7 @@ function invDialog(v, projectId){
           <tr class="ded-tot"><td>الصافي للبنك</td><td class="n"><b class="num">${fmt(r.bank)}</b></td>${act.length?`<td class="n"><b class="num">${fmt(aBank)}</b></td>`:""}</tr></tbody></table></div>
           ${r.neg?.length||r.rest?.neg?.length?`<div class="warnline">${ico("warn")} فيه بنود طالعة بالسالب (${[...(r.neg||[]),...(r.rest?.neg||[])].map(k=>esc(DED_LINES.find(x=>x[0]===k)?.[1]||k)).join("، ")}) — راجع «فرق مصرح بصرفه» على المستند. المتوقع للبنك مش هيتكتب لوحده.</div>`:""}
           ${act.length?`<p class="hint">الفعلي من كشف الاستقطاعات: ${act.map(x=>`صفحة ${esc(x.page)}${x.pay?` · صرف <span class="dte">${dmy(x.pay)}</span>`:""}`).join("، ")}. «استقطاع غير مبوّب» في الفعلي = المبلغ − البنود المكتوبة − التحويل.</p>`:""}
-          ${state.canWrite && r.bank>0?`<div class="vf-f"><button type="button" class="btn sm" id="dedUse">${ico("check")}استخدمه كالمتوقع للبنك</button></div>`:""}`;
+          ${state.canWrite && dedOk(r)?`<div class="vf-f"><button type="button" class="btn sm" id="dedUse">${ico("check")}استخدمه كالمتوقع للبنك</button></div>`:""}`;
         out.querySelector("#dedUse")?.addEventListener("click",()=>{ const e=form.querySelector("#vBank"); const f=e.closest(".f"); if(f?._lkUnlock) f._lkUnlock(); e.value=String(r.bank); e.dispatchEvent(new Event("input",{bubbles:true})); st.bankAuto=true; toast(`اتكتب ${fmt(r.bank)} في «المتوقع تحويله للبنك»`); });
       };
       { const p=proj(d.projectId), pc=dedProj(p), c={...pc, ...(d.dedCalc||{})};
@@ -6131,7 +6159,8 @@ function xTotalRow(ws, r, L, label, sums){
   for(let c=1;c<=L;c++){ const cell=row.getCell(c); cell.fill=xFill(XC.navy); cell.font=F({bold:true,color:{argb:"FFFFFFFF"},size:11}); cell.border=xBorder(XC.navyLine); cell.alignment={horizontal:"center",vertical:"middle"}; }
   ws.mergeCells(r,1,r,Math.min(...Object.keys(sums).map(Number))-1);
   const lc=row.getCell(1); lc.value=label; lc.alignment={horizontal:"right",vertical:"middle",indent:1};
-  Object.entries(sums).forEach(([col,[formula,result]])=>{ const cell=row.getCell(+col); cell.value={formula, result}; cell.numFmt="#,##0"; });
+  Object.entries(sums).forEach(([col,[formula,result]])=>{ const cell=row.getCell(+col); const g=/\w(\d+):[A-Z]+(\d+)/.exec(formula); /* كشف فاضي: صفر بدل مجموع بيضم نفسه */
+    cell.value=g && +g[2]<+g[1] ? 0 : {formula, result}; cell.numFmt="#,##0"; });
 }
 const INV_COLS = [["م",5],["اسم المشروع",40],["الموقع",14],["الشركة",13],["رقم العقد",16],["رقم المقايسة",18],["المستخلص",15],["القيمة الإجمالية",16],["قيمة المستخلص",16],["بعد خصم الخامات",16],["المتوقع للبنك",15],["نسبة التنفيذ",10],["الصرف",12],["شهادة التأمينات",17],["القوة العاملة",14],["مكان المستخلص",19],["تاريخ دخول المكان",12],["أيام",7],["ملاحظات",36],["مرحلة المتابعة الحالية",20]];
 function xInvSheet(wb, logoId, invoices, {name, title, groupBy, levels}){
@@ -6248,7 +6277,7 @@ async function exportSatXlsx(){
     const f=state.satFilter;
     xInvSheet(wb, logoId, satRows(), {name:"كشف المتابعة", title:state.cfg.title||"كشف المتابعة", groupBy:f.group, levels:satLevels(f.group)});
     memo.clear();
-    const stages=[...(state.cfg.stages||[]),"غير محدد"], ks=satRows().map(v=>calc(v));
+    const stages=[...allStages(satRows()),"غير محدد"], ks=satRows().map(v=>calc(v));
     const ds=uniq([...deptOrder(), ...ks.map(k=>k.dept)]).filter(d=>ks.some(k=>k.dept===d));
     const widths=[30,...stages.map(()=>16),16,9];
     const ws=xSheet(wb,"الملخص",widths,"الإدارة × مكان المستخلص",`تحديث بتاريخ ${today().split("-").reverse().join("/")}`,`${ks.length} مستخلص`,logoId);
@@ -6269,7 +6298,7 @@ async function exportSatXlsx(){
 function exportSatHtml(){
   memo.clear();
   const f=state.satFilter, fs=f.stage; f.stage=""; const all=satBase(false).map(v=>[v,calc(v)]); f.stage=fs; /* نفس فلاتر الشاشة بما فيها «متأخر» والبحث */
-  const steps=[...(state.cfg.stages||[]), "غير محدد", "—"].filter(st=>all.some(([v,k])=>k.stage===st));
+  const steps=uniq([...stageOrder(), ...all.map(([v,k])=>k.stage)]).filter(st=>all.some(([v,k])=>k.stage===st));
   const lab = st => st==="—" ? "جهات بدون مراحل" : st==="غير محدد" ? "مكان غير محدد" : `كشف ${st}`;
   const filt=[f.dept&&`الإدارة: ${msLab(f.dept)}`, f.company&&`الشركة: ${msLab(f.company,coShort)}`, f.loc&&`الموقع: ${msLab(f.loc)}`, f.type&&`النوع: ${msLab(f.type,t=>t==="__ret"?"الردود فقط":t)}`, f.alert&&({late:"المتأخر بس",noIns:"من غير شهادة تأمينات",noMp:"قوة عاملة لم تُستخرج",ready:"تمت التسوية",unpaid:"لم يُصرف"}[f.alert]), state.satQ&&`بحث: «${state.satQ}»`].filter(Boolean);
   openDlg({
@@ -6644,17 +6673,20 @@ function insDialog(r, preId){
       form.querySelector("#nRaiseSel").addEventListener("change", e=>{ raiseTouched=true; d.raiseInvoiceId=e.target.value; refresh(); });
       { // حاسبة التأمينات
         const bI=form.querySelector("#cBase"), wI=form.querySelector("#cWage");
-        let bTouched=has(d.calcBase), wTouched=has(d.calcWage);
-        const tI=form.querySelector("#cTax"); tI.addEventListener("input",()=>calcIns());
+        let bTouched=has(d.calcBase), wTouched=has(d.calcWage), tTouched=has(d.calcTax);
+        const tI=form.querySelector("#cTax"); tI.addEventListener("input",()=>{ tTouched=tI.value.trim()!==""; calcIns(); });
         const calcIns=()=>{ const b=cNum(bI.value), w=cNum(wI.value), t=cNum(tI.value)||0;
           const pool=b!==""?Math.round(b*100/(100+t)*100)/100:null; const ok=pool!=null&&w!=="";
           form.querySelector("#cPool").textContent=form.querySelector("#cPool2").textContent=pool!=null?fmt(pool):"—";
           const res=ok?Math.round(pool*w/100*0.1825*100)/100:null; form.querySelector("#cRes").textContent=ok?fmt(res):"—"; form.querySelector("#cUse").disabled=!ok||!state.canWrite;
           const iv=state.invoices.find(x=>x.id===val("nInvSel")); const k=iv?calc(iv):null;
-          form.querySelector("#cHint").textContent = !bTouched && k && k.net!=null ? `قيمة المستخلص متاخدة من ${certLabel(iv)} — تقدر تعدلها` : ""; return res; };
+          form.querySelector("#cHint").textContent = !bTouched && k && k.net!=null ? `قيمة المستخلص متاخدة من ${certLabel(iv)} — تقدر تعدلها` : "";
+          { const vr=projVat(iv?proj(iv.projectId):proj(d.projectId)); /* ضريبة العقد من بيانات المشروع */
+            if(vr==null) form.querySelector("#cHint").textContent += " · نسبة ضريبة العقد مش متسجلة في بيانات المشروع — راجعها"; else if(vr!==t) form.querySelector("#cHint").textContent += ` · ضريبة العقد في بيانات المشروع ${vr}%`; } return res; };
         const fill=()=>{ const iv=state.invoices.find(x=>x.id===val("nInvSel")); const p=iv?proj(iv.projectId):proj(d.projectId);
           if(!bTouched){ const k=iv?calc(iv):null; bI.value = k&&k.net!=null ? fmt(k.net) : ""; }
           if(!wTouched){ wI.value = p && num(p.wageRatio)>0 ? String(Math.round(num(p.wageRatio)*10000)/100) : ""; }
+          if(!tTouched){ const vr=projVat(p); tI.value = vr==null ? "14" : String(vr); }
           calcIns(); };
         bI.addEventListener("input",()=>{ bTouched=bI.value.trim()!==""; calcIns(); });
         wI.addEventListener("input",()=>{ wTouched=wI.value.trim()!==""; calcIns(); });
@@ -6692,7 +6724,7 @@ function coCompute(p, doc){
   if(!p) return null;
   const vs = state.invoices.filter(v=>v.projectId===p.id).sort((a,b)=>num(b.order)-num(a.order));
   const finals = vs.filter(isFinalInv);
-  const fin = (doc?.finalInvoiceId && vs.find(v=>v.id===doc.finalInvoiceId)) || finals[0] || null;
+  const fin = (doc?.finalInvoiceId && finals.find(v=>v.id===doc.finalInvoiceId)) || finals[0] || null;
   if(!fin) return null;
   const finPaid = fin.paid==="نعم";
   const handover = isoDate(doc?.handoverDate) || isoDate(fin.date);
@@ -6701,7 +6733,8 @@ function coCompute(p, doc){
   const part = (pre, type) => {
     const key = pre+"InvoiceId";
     /* «» = اتحفظت المتابعة قبل ما يبقى فيه مستخلص رد: لما يتسجل بيتربط لوحده. «-» = المستخدم اختار «بدون» وفيه مستخلصات */
-    const inv = doc && doc[key] ? (doc[key]==="-" ? null : vs.find(v=>v.id===doc[key])||null) : (vs.find(v=>v.type===type && v.paid!=="نعم") || vs.find(v=>v.type===type) || null);
+    /* الربط القديم بيتحسب بس لو المستخلص لسه من نفس النوع (ممكن يكون اسمه أو نوعه اتصحّح بعد الربط) */
+    const inv = doc?.[key]==="-" ? null : (doc?.[key] && vs.find(v=>v.id===doc[key] && v.type===type)) || (vs.find(v=>v.type===type && v.paid!=="نعم") || vs.find(v=>v.type===type) || null);
     const est = has(doc?.[pre+"Amount"]) || inv ? 0 : pre==="fi" ? (contractVal(p)>0 ? Math.round(contractVal(p)*0.05) : 0) : (wgBase>0 ? Math.round(wgBase*5)/100 : 0);
     const amount = has(doc?.[pre+"Amount"]) ? num(doc[pre+"Amount"]) : inv ? num(calc(inv).net) : est;
     const pays = (doc?.[pre+"Payments"]||[]).filter(x=>num(x.amount)>0);
@@ -6948,7 +6981,7 @@ function coDialog(pid){
       const hand = val("coHand"), handDefault = fin.date || "";
       const prevHand = s0.handover;
       if(prevHand && hand !== prevHand && !val("coRsn").trim()){ toast("اكتب سبب تعديل تاريخ التسليم"); form.querySelector("#coRsn").focus(); return; }
-      const pays = pre => d[pre+"Payments"].map(x=>({date:x.date||"", amount:has(x.amount)&&String(x.amount).trim()!==""?num(x.amount):"", note:(x.note||"").trim()})).filter(x=>num(x.amount)>0);
+      const pays = pre => d[pre+"Payments"].map(x=>({date:x.date||"", amount:has(x.amount)&&String(x.amount).trim()!==""?amtVal(x.amount):"", note:(x.note||"").trim()})).filter(x=>num(x.amount)>0);
       const data = {...stripId(d), projectId:pid, finalInvoiceId: fin.id, handoverDate: hand && hand!==handDefault ? hand : "",
         wgInvoiceId: coInv("wg",CO_WG), wgAmount: nval("co_wgAmt"), wgSubmitted: val("co_wgSub"), wgPayments: pays("wg"), wgSettled: form.querySelector("#co_wgSet").checked, wgNote: val("co_wgNote").trim(),
         fiKind: val("co_fiKind")||"cash", fiLgNo: val("co_fiLgNo").trim(), fiLgBank: val("co_fiLgBank").trim(), fiLgExpiry: val("co_fiLgExpiry"), fiLgReturned: val("co_fiLgReturned"),
@@ -6969,7 +7002,7 @@ function coDialog(pid){
         if(s0[pre].settled!==s1[pre].settled) ch.push(`${lab}: ${s1[pre].settled?"إغلاق بتسوية معتمدة":"إلغاء التسوية"}`);
       }
       if(ch.length) data.log = [...(d.log||[]), {at:new Date().toISOString(), by:myId||"", text: ch.join("\n") + (val("coRsn").trim() ? `\nالسبب: ${val("coRsn").trim()}` : "")}];
-      if(await save(db.collection("closeout").doc(pid), doc0 ? rebase(state.closeout, pid, doc0, data) : data)){
+      if(await save(db.collection("closeout").doc(pid), doc0 ? rebase(state.closeout, pid, doc0, data) : coDocOf(pid) ? rebase(state.closeout, pid, {id:pid, ...window.__blankOf(data)}, data) /* زميل عملها والنافذة مفتوحة: نضيف عليها */ : data)){
         dlg.close(); toast("تم حفظ متابعة المستحقات");
         if(ch.length) logAct(`عدّل مستحقات ما بعد الختامي — ${pName(p,true)}: ${ch.join("، ")}`, "", pid);
       }
@@ -6977,7 +7010,8 @@ function coDialog(pid){
     onMount: () => {
       if(true) queueMicrotask(()=>lockDialogSecs());
       const cur = () => { const fin = vs.find(v=>v.id===val("coFin")) || s0.fin, hand=val("coHand");
-        return coCompute(p, {...d, finalInvoiceId:fin.id, handoverDate: hand && hand!==(fin.date||"") ? hand : "",
+        const live=a=>a.map(x=>({...x,amount:amtVal(x.amount)}));
+        return coCompute(p, {...d, wgPayments:live(d.wgPayments), fiPayments:live(d.fiPayments), finalInvoiceId:fin.id, handoverDate: hand && hand!==(fin.date||"") ? hand : "",
           wgInvoiceId:coInv("wg",CO_WG), wgAmount:nval("co_wgAmt"), wgSubmitted:val("co_wgSub"), wgSettled:form.querySelector("#co_wgSet").checked,
           fiKind:val("co_fiKind")||"cash", fiLgNo:val("co_fiLgNo"), fiLgBank:val("co_fiLgBank"), fiLgExpiry:val("co_fiLgExpiry"), fiLgReturned:val("co_fiLgReturned"),
           fiInvoiceId:coInv("fi",CO_FI), fiAmount:nval("co_fiAmt"), fiSubmitted:val("co_fiSub"), fiSettled:form.querySelector("#co_fiSet").checked}); };
