@@ -2135,6 +2135,7 @@ tr.ready{box-shadow:inset -3px 0 0 var(--ok)!important}
   #projGrid table.rt tbody td.sel{grid-column:1 / -1}
   .istp .isp small{display:block!important;position:static!important;font-size:.64rem!important}
 }
+@container tbl (max-width:820px){ .rt.satt:not(#_):not(#_){width:100%;min-width:0} }
 /* صف الإجمالي في الجداول اللي بتتحول بطاقات: كل رقم تحت اسمه بدل ما يركبوا على بعض */
 @media (max-width:820px){
   :is(table.dt,table.stay) tfoot tr:has(td[data-label]){display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px 14px;padding:12px 14px;background:var(--sunk);font-weight:700}
@@ -3132,6 +3133,53 @@ ul.cl{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:
 #acList .aci{content-visibility:auto;contain-intrinsic-size:auto 74px}
 .pc2{content-visibility:auto;contain-intrinsic-size:auto 400px}
 @media (max-width:820px){ #invTable tbody,#satList tr.r,#plTable tbody>tr,#insT tbody>tr,#mpTable tbody>tr{content-visibility:auto;contain-intrinsic-size:auto 220px} }
+/* ===== الشباك المتوسط على الكمبيوتر: كل حاجة ظاهرة من غير قص ولا سحب بالعرض ===== */
+@media (min-width:901px) and (max-width:1179px){
+  body.side-over .app{grid-template-columns:76px minmax(0,1fr)}
+  body.side-over .side{position:fixed;top:0;bottom:0;inset-inline-start:0;width:268px;height:100%;z-index:60;box-shadow:0 0 40px rgba(0,0,0,.35)}
+  body.side-over .main{grid-column:2}
+  body.side-over .mscrim{display:block;opacity:1;pointer-events:auto}
+}
+@media (min-width:821px) and (max-width:1279px){
+  .main .ph h1{font-size:1.45rem}
+  .main .ph .tools{flex-wrap:nowrap;flex:none}
+  .main .kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  .main .kpis.co-kpis:has(>:nth-child(5):last-child){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .main .kpis.co-kpis:has(>:nth-child(5):last-child)>:first-child{grid-column:span 2}
+  .main .kpi{padding:12px}
+  .main .kpi .val{font-size:1.2rem}
+  #satPipe{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:0;overflow:hidden}
+  #satPipe .pstep{min-width:0;border:0;padding:9px 10px;box-shadow:-1px 0 0 var(--line),0 -1px 0 var(--line)}
+  #satPipe .pstep[aria-pressed="true"]{box-shadow:inset 0 -3px 0 var(--accent)}
+  #satTabs{flex-wrap:wrap;overflow:visible;gap:5px}
+  #satTabs button{padding-inline:8px;font-size:.77rem;gap:5px}
+  .mv-side .stc-l{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));overflow:visible}
+  /* الجداول العريضة بتتوزع على عرض الصفحة بدل ما أعمدة الشمال تتقص */
+  :is(#insT,#mpTable):not(#_){table-layout:fixed;width:100%}
+  :is(#insT,#mpTable):not(#_) th{white-space:normal;line-height:1.35;vertical-align:bottom}
+  :is(#insT,#mpTable):not(#_) :is(td,td.pn,td.icv,td.stc,td.ins-sm){min-width:0;max-width:none;overflow-wrap:anywhere}
+  #insT:not(#_) :is(th,td):not(.sel){padding:9px 6px} #mpTable:not(#_) :is(th,td):not(.sel){padding:9px 4px;font-size:.78rem}
+  #insT:not(#_) :is(td.nx,.certp,td.icv .sub2){white-space:normal} #insT:not(#_) td.n{white-space:nowrap}
+  #mpTable:not(#_) td.n{white-space:nowrap;overflow-wrap:normal} #mpTable:not(#_) td *{white-space:normal} #mpTable:not(#_) td.n *{white-space:nowrap}
+  #insT:not(#_) thead th:nth-child(1){width:32px} #insT:not(#_) thead th:nth-child(2){width:17%} #insT:not(#_) thead th:nth-child(3){width:17%} #insT:not(#_) thead th:nth-child(4){width:17%} #insT:not(#_) thead th:nth-child(5){width:12%} #insT:not(#_) thead th:nth-child(6){width:11%} #insT:not(#_) thead th:nth-child(7){width:12%} #insT:not(#_) thead th:nth-child(8){width:14%}
+  #mpTable:not(#_) thead th:nth-child(1){width:30px} #mpTable:not(#_) thead th:nth-child(2){width:14%} #mpTable:not(#_) thead th:nth-child(3){width:11%} #mpTable:not(#_) thead th:nth-child(4){width:13%} #mpTable:not(#_) thead th:nth-child(5){width:8%} #mpTable:not(#_) thead th:nth-child(6){width:9.5%} #mpTable:not(#_) thead th:nth-child(7){width:8%} #mpTable:not(#_) thead th:nth-child(8){width:8.5%} #mpTable:not(#_) thead th:nth-child(9){width:9%} #mpTable:not(#_) thead th:nth-child(10){width:9%} #mpTable:not(#_) thead th:nth-child(11){width:9%}
+  #coTable:not(#_) :is(th,td){padding-inline:5px} #coTable:not(#_) th{white-space:normal}
+  #matTable:not(#_) :is(th,td):last-child{font-size:.76rem;padding-inline:4px}
+  #v-paylog table:not(#_) :is(th,td){padding-inline:5px}
+  :is(#satList,#v-inv) .rt.satt:not(#_) :is(tr.r>td.dys,th:last-child){padding-inline:2px}
+  .rt.satt:not(#_) tr.r>td.dys .dbg{padding-inline:4px;font-size:.74rem}
+  .main .sx-nums{grid-template-columns:1.15fr 1fr 1fr 1fr}
+  .main .fbar .fi:has(>.seg){flex:none}
+}
+@media (min-width:901px) and (max-width:1199px){
+  .main .fbar>input[type=search]{flex:1 1 100%;max-width:none;width:100%}
+  .main .fbar>.fi:not(:has(.seg)){flex:1 1 130px;min-width:0}
+  :root:root:root .main .fbar>.fi>select,.main .fbar>.fi>input{width:100%;max-width:none}
+  .main .fbar:has(>.arch-seg,>.seg:first-child)>input[type=search]{flex:1 1 320px;width:auto}
+  .main .fbar>.fi:has(input[type=search]){flex:1 1 100%!important}
+  #satFbar>.sp{flex:1 0 100%;height:0}
+  #satFbar>#sSavePre{margin-inline-start:auto}
+}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -7298,9 +7346,16 @@ $("#btnNewIns").onclick=()=>{ closeNew(); insDialog(); };
 $("#btnNewRem").onclick=()=>{ closeNew(); remDialog(); }; $("#remNew").onclick=()=>remDialog();
 $("#remQ").addEventListener("input",()=>renderRem());
 $("#btnNewInv").onclick=()=>{ closeNew(); invDialog(); }; $("#fab").onclick=()=>invDialog();
-/* التصغير التلقائي في المقاسات المتوسطة بيشتغل بس لو المستخدم ماختارش بنفسه — زرار التصغير/التوسيع بيكسب دايمًا */
-function applySide(){ const auto = innerWidth>900 && innerWidth<1180; let ch=null; try{ ch=localStorage.getItem("sideMini"); }catch{} const want = ch==="1" ? true : ch==="0" ? false : (state.sideMini || auto); document.body.classList.toggle("side-mini", want); const mini=document.body.classList.contains("side-mini"); $("#sideTog").title = mini ? "توسيع القائمة" : "تصغير القائمة"; $("#sideTog").querySelector("span").textContent = mini ? "توسيع" : "تصغير"; }
-$("#sideTog").onclick=()=>{ state.sideMini=!document.body.classList.contains("side-mini"); try{localStorage.setItem("sideMini",state.sideMini?"1":"0")}catch{} applySide(); setTimeout(navInd,260); };
+/* الشباك المتوسط (901–1179): القائمة دايمًا أيقونات عشان الصفحة تاخد العرض، والتوسيع بيفتحها فوق الصفحة مؤقتًا. اختيار المستخدم المحفوظ بيتطبق في الشباك الكبير بس */
+const midWin = () => innerWidth>900 && innerWidth<1180;
+function applySide(){ const mid=midWin(); if(!mid) state.sideOver=false; const over=mid && !!state.sideOver, want = mid ? !over : !!state.sideMini && innerWidth>900;
+  document.body.classList.toggle("side-over", over); document.body.classList.toggle("side-mini", want);
+  $("#sideTog").title = want ? "توسيع القائمة" : "تصغير القائمة"; $("#sideTog").querySelector("span").textContent = want ? "توسيع" : "تصغير"; }
+function closeSideOver(){ if(!state.sideOver) return; state.sideOver=false; applySide(); setTimeout(navInd,260); }
+$("#sideTog").onclick=()=>{ if(midWin()) state.sideOver=!state.sideOver; else { state.sideMini=!document.body.classList.contains("side-mini"); try{localStorage.setItem("sideMini",state.sideMini?"1":"0")}catch{} } applySide(); setTimeout(navInd,260); };
+$("#mScrim").addEventListener("click", closeSideOver);
+$(".side").addEventListener("click", e=>{ if(e.target.closest(".nav button[data-tab]")) closeSideOver(); });
+addEventListener("keydown", e=>{ if(e.key==="Escape" && state.sideOver && !document.querySelector("dialog[open]")) closeSideOver(); });
 addEventListener("resize", applySide); $("#fab").onclick=()=>invDialog();
 $("#btnSettings").onclick=()=>settingsDialog(); $("#mSettings").onclick=()=>settingsDialog();
 $("#btnBackup").onclick=exportBackup;
